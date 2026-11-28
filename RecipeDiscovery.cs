@@ -48,6 +48,7 @@ internal sealed class RecipeAvailability
     internal List<IngredientAvailability> Ingredients;
     internal bool FullyInInventory;
     internal int MissingFromInventoryUnits;
+    internal int MissingCompletelyUnits;
 }
 
 internal sealed class ItemSource
@@ -341,6 +342,112 @@ internal static class RecipeEvaluator
         return result;
     }
 
+    /// <summary>
+    /// Returns the best undiscovered recipe that uses this item. Complete
+    /// recipes win first; when <paramref name="includeIncomplete"/> is true,
+    /// the closest incomplete recipe is returned so the tooltip can list what
+    /// is still missing.
+    /// </summary>
+    internal static bool TryGetBestRecipeForItem(
+        RecipeCatalog catalog,
+        DiscoveryResult result,
+        ItemId itemId,
+        bool includeIncomplete,
+        out RecipeInfo recipe,
+        out RecipeAvailability availability)
+    {
+        recipe = null;
+        availability = null;
+        if (result == null || !itemId.IsValid)
+        {
+            return false;
+        }
+
+        if (result.BestRecipeByItem.TryGetValue(itemId, out RecipeInfo completeRecipe) &&
+            result.Availability.TryGetValue(completeRecipe, out RecipeAvailability completeAvailability))
+        {
+            recipe = completeRecipe;
+            availability = completeAvailability;
+            return true;
+        }
+
+        if (!includeIncomplete || catalog == null ||
+            !catalog.ByIngredient.TryGetValue(itemId, out List<RecipeInfo> candidates) ||
+            candidates == null || candidates.Count == 0)
+        {
+            return false;
+        }
+
+        RecipeInfo best = null;
+        RecipeAvailability bestAvailability = null;
+        foreach (RecipeInfo candidate in candidates)
+        {
+            RecipeAvailability candidateAvailability = GetAvailability(result, candidate);
+            if (candidateAvailability == null)
+            {
+                continue;
+            }
+
+            if (best == null || IsBetterForMissing(candidateAvailability, candidate,
+                    bestAvailability, best))
+            {
+                best = candidate;
+                bestAvailability = candidateAvailability;
+            }
+        }
+
+        if (best == null)
+        {
+            return false;
+        }
+
+        recipe = best;
+        availability = bestAvailability;
+        return true;
+    }
+
+    private static RecipeAvailability GetAvailability(DiscoveryResult result, RecipeInfo recipe)
+    {
+        if (result.Availability.TryGetValue(recipe, out RecipeAvailability availability))
+        {
+            return availability;
+        }
+
+        availability = BuildAvailability(recipe, result.Sources);
+        result.Availability[recipe] = availability;
+        return availability;
+    }
+
+    private static bool IsBetterForMissing(
+        RecipeAvailability candidateAvailability,
+        RecipeInfo candidate,
+        RecipeAvailability currentAvailability,
+        RecipeInfo current)
+    {
+        int candidateScore = MissingScore(candidateAvailability, candidate);
+        int currentScore = MissingScore(currentAvailability, current);
+        if (candidateScore != currentScore)
+        {
+            return candidateScore < currentScore;
+        }
+
+        if (candidate.QuantityCreated != current.QuantityCreated)
+        {
+            return candidate.QuantityCreated > current.QuantityCreated;
+        }
+
+        return string.Compare(candidate.Recipe.name, current.Recipe.name,
+            StringComparison.OrdinalIgnoreCase) < 0;
+    }
+
+    private static int MissingScore(RecipeAvailability availability, RecipeInfo recipe)
+    {
+        return (availability.MissingCompletelyUnits == 0 ? 0 : 1000000) +
+               availability.MissingCompletelyUnits * 1000 +
+               availability.MissingFromInventoryUnits * 10 +
+               recipe.Required.Count;
+    }
+
     private static RecipeAvailability BuildAvailability(RecipeInfo recipe, List<ItemSource> sources)
     {
         RecipeAvailability availability = new RecipeAvailability
@@ -395,6 +502,7 @@ internal static class RecipeEvaluator
                 availability.FullyInInventory = false;
                 availability.MissingFromInventoryUnits += required - inInventory;
             }
+            availability.MissingCompletelyUnits += Mathf.Max(0, required - ingredient.Total);
 
             availability.Ingredients.Add(ingredient);
         }

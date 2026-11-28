@@ -19,6 +19,9 @@ where the missing ingredients are stored.
   - every ingredient and required quantity,
   - whether the complete set is in the inventory,
   - which storage containers hold ingredients missing from the inventory.
+- Optional `ShowMissingOnHover` (on by default): hovering **any** ingredient of
+  an undiscovered recipe shows the closest recipe and what is still needed to
+  complete it, even when the player does not own every ingredient yet.
 - Recomputes on grid/inventory/stash changes, not every frame.
 - Never writes save data, recipe unlock state, inventories, or containers.
 
@@ -46,6 +49,7 @@ copy, or `-GameDir`/`SULFUR_DIR` for a non-default install.
 | --- | --- | --- | --- |
 | General | Enabled | true | Enable recipe discovery outlines. |
 | General | ShowTooltips | true | Show the recipe panel while hovering an outlined item. |
+| General | ShowMissingOnHover | true | Also preview an undiscovered recipe and its missing ingredients when hovering an ingredient that is not outlined. |
 
 ## Discovery findings
 

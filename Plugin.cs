@@ -18,6 +18,7 @@ public sealed class Plugin : BaseUnityPlugin
 
     internal static ConfigEntry<bool> Enabled;
     internal static ConfigEntry<bool> ShowTooltips;
+    internal static ConfigEntry<bool> ShowMissingOnHover;
 
     private Harmony harmony;
 
@@ -29,6 +30,8 @@ public sealed class Plugin : BaseUnityPlugin
             "Outline owned ingredients that complete an undiscovered cooking recipe.");
         ShowTooltips = Config.Bind("General", "ShowTooltips", true,
             "Show recipe details while hovering an outlined ingredient.");
+        ShowMissingOnHover = Config.Bind("General", "ShowMissingOnHover", true,
+            "Also show an undiscovered recipe and its missing ingredients when hovering an ingredient that is not outlined yet.");
 
         if (!Enabled.Value)
         {

@@ -194,8 +194,10 @@ internal sealed class CookingAssistantController : MonoBehaviour
             ItemGrid containing = hovered.ContainingGrid;
             bool visible = containing != null && containing.gameObject.activeInHierarchy &&
                 (containing == ui.PlayerBackpackGrid || containing == GetOpenStashGrid(ui));
-            if (!visible || hovered.itemDefinition == null ||
-                !evaluation.OutlinedItemIds.Contains(hovered.itemDefinition.id))
+            bool outlined = hovered.itemDefinition != null &&
+                evaluation.OutlinedItemIds.Contains(hovered.itemDefinition.id);
+            bool allowHover = outlined || Plugin.ShowMissingOnHover.Value;
+            if (!visible || hovered.itemDefinition == null || !allowHover)
             {
                 hovered = null;
             }
@@ -218,11 +220,19 @@ internal sealed class CookingAssistantController : MonoBehaviour
             return;
         }
 
-        if (evaluation.BestRecipeByItem.TryGetValue(
-                hovered.itemDefinition.id, out RecipeInfo recipe) &&
-            evaluation.Availability.TryGetValue(recipe, out RecipeAvailability availability))
+        bool isOutlined = evaluation.OutlinedItemIds.Contains(hovered.itemDefinition.id);
+        if (RecipeEvaluator.TryGetBestRecipeForItem(
+                catalog,
+                evaluation,
+                hovered.itemDefinition.id,
+                Plugin.ShowMissingOnHover.Value,
+                out RecipeInfo recipe,
+                out RecipeAvailability availability))
         {
-            outlines.ApplyHover(recipe);
+            // Keep the normal recipe-set highlight only for items that are
+            // already part of a completable recipe. Incomplete previews show
+            // their missing information without recolouring the whole grid.
+            outlines.ApplyHover(isOutlined ? recipe : null);
             tooltip.Show(availability);
             return;
         }

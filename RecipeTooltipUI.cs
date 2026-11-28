@@ -215,7 +215,16 @@ internal sealed class RecipeTooltipUI
                     .Append(ingredient.InContainers[container]);
             }
 
-            builder.Append("</color></size>\n");
+            builder.Append("</color></size>");
+
+            int stillNeeded = Mathf.Max(0, ingredient.Required - ingredient.Total);
+            if (stillNeeded > 0)
+            {
+                builder.Append("   <size=12><color=#FF8A66>need ")
+                    .Append(stillNeeded).Append(" more</color></size>");
+            }
+
+            builder.Append('\n');
         }
 
         builder.Append('\n');
@@ -225,7 +234,21 @@ internal sealed class RecipeTooltipUI
         }
         else
         {
-            builder.Append("<color=#E0BE55>Not all ingredients are in your inventory.</color>\n");
+            List<string> missing = new List<string>();
+            foreach (IngredientAvailability ingredient in availability.Ingredients)
+            {
+                if (ingredient.MissingCompletely > 0)
+                {
+                    missing.Add(Safe(ingredient.Name) + " x" + ingredient.MissingCompletely);
+                }
+            }
+
+            if (missing.Count > 0)
+            {
+                builder.Append("<color=#FF8A66>Still needed to complete:</color> ")
+                    .Append(string.Join(", ", missing.ToArray()))
+                    .Append('\n');
+            }
 
             Dictionary<string, List<string>> byContainer =
                 new Dictionary<string, List<string>>();
@@ -242,28 +265,26 @@ internal sealed class RecipeTooltipUI
                 }
             }
 
-            List<string> containerNames = new List<string>(byContainer.Keys);
-            containerNames.Sort(System.StringComparer.OrdinalIgnoreCase);
-            foreach (string container in containerNames)
+            if (byContainer.Count > 0)
             {
-                builder.Append("<color=#CFC6B8>").Append(Safe(container))
-                    .Append(":</color> ")
-                    .Append(string.Join(", ", byContainer[container].ToArray()))
-                    .Append('\n');
-            }
+                builder.Append(missing.Count > 0
+                    ? "<color=#E0BE55>Also in storage:</color>\n"
+                    : "<color=#E0BE55>All ingredients are owned, but these are in storage:</color>\n");
 
-            List<string> missing = new List<string>();
-            foreach (IngredientAvailability ingredient in availability.Ingredients)
-            {
-                if (ingredient.MissingCompletely > 0)
+                List<string> containerNames = new List<string>(byContainer.Keys);
+                containerNames.Sort(System.StringComparer.OrdinalIgnoreCase);
+                foreach (string container in containerNames)
                 {
-                    missing.Add(Safe(ingredient.Name) + " x" + ingredient.MissingCompletely);
+                    builder.Append("<color=#CFC6B8>").Append(Safe(container))
+                        .Append(":</color> ")
+                        .Append(string.Join(", ", byContainer[container].ToArray()))
+                        .Append('\n');
                 }
             }
-            if (missing.Count > 0)
+
+            if (missing.Count == 0 && byContainer.Count == 0)
             {
-                builder.Append("<color=#D98C7A>Missing entirely: </color>")
-                    .Append(string.Join(", ", missing.ToArray()));
+                builder.Append("<color=#FF8A66>Some ingredients are still missing.</color>");
             }
         }
 
