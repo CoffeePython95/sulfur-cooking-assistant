@@ -1,0 +1,99 @@
+# Sulfur Cooking Assistant
+
+A read-only BepInEx 5 plugin for **SULFUR** that helps you discover cooking
+recipes you have not learned yet. It outlines owned ingredients that would
+complete an undiscovered recipe and shows the recipe, its quantities, and
+where the missing ingredients are stored.
+
+## What it does
+
+- Reads the full cooking recipe database, including recipes the save has not
+  unlocked.
+- Reads the player inventory plus base storage (in the Church hub) or the
+  currently open storage container (on a mission).
+- Outlines qualifying ingredient stacks in yellow on the inventory grid.
+- Hovering an outlined item turns that item and every other item in the same
+  recipe green, and opens a recipe panel with:
+  - the product and output quantity,
+  - every ingredient and required quantity,
+  - whether the complete set is in the inventory,
+  - which storage containers hold ingredients missing from the inventory.
+- Recomputes on grid/inventory/stash changes, not every frame.
+- Never writes save data, recipe unlock state, inventories, or containers.
+
+## Requirements
+
+- SULFUR (Unity 6 build)
+- BepInEx 5.4.23.5 or newer 5.x build for Unity 6
+
+## Build and install
+
+```powershell
+.\build.ps1
+```
+
+The script builds `dist\SulfurCookingAssistant\SulfurCookingAssistant.dll`
+and copies it to
+`<game>\BepInEx\plugins\SulfurCookingAssistant`. Use `-NoInstall` to skip the
+copy, or `-GameDir`/`SULFUR_DIR` for a non-default install.
+
+## Configuration
+
+`BepInEx\config\sulfur.cooking_assistant.cfg`
+
+| Section | Key | Default | Meaning |
+| --- | --- | --- | --- |
+| General | Enabled | true | Enable recipe discovery outlines. |
+| General | ShowTooltips | true | Show the recipe panel while hovering an outlined item. |
+
+## Discovery findings
+
+These were verified against the installed game and the game assemblies:
+
+- **Recipe database**: `AsyncAssetLoading.Instance.recipeDatabase` is a
+  `RecipeDatabase`. `GetRawList()` contained 1901 entries at runtime;
+  `cookingRecipes` contained 1781 runtime entries, of which 1690 have
+  `RecipeData.Types.cooking`. Locked recipes are present in memory;
+  `RecipeData.IsLearned` is only a lookup in
+  `SulfurSaveState.active.KNOWN_RECIPES`. Nothing is stripped. The mod filters
+  to cooking-type entries so Dynamite and other generic crafting recipes do
+  not appear.
+- **Item identity and storage**: items use `ItemId` (`ushort`) and
+  `ItemDefinition.id`. Live contents come from `ItemGrid.AllItemsInGridOnly()`
+  / `InventoryItem.itemDefinition`, and base storage from
+  `SulfurSaveState.active.STASH` plus `PlayerStash.Grid`. Save-side stash
+  entries are `InventoryData` with an `ItemId`.
+- **Base vs mission**: `GameManager.Instance.IsPlayerAtChurch` identifies the
+  Church hub. In the base, every saved/scene `PlayerStash` is a source. On a
+  mission, only `InventoryUI.CurrentServiceStation as PlayerStash` is used,
+  which is set by `PlayerStash.Enter` and cleared on exit.
+- **UI**: `ItemGrid` exposes `GridSlot.visual` rect transforms, so the mod can
+  draw an inset border per occupied cell without touching item sprites. The
+  recipe panel is a canvas child with an override sorting order, similar to
+  how the game parents its own item description to `UIManager.Canvas`.
+- **Runtime smoke test**: with a copied save loaded in the Church, the mod
+  reported 19 outlined ingredient types across 33 undiscovered recipes using
+  14 item sources, created 11 cell borders, and produced an `Omelette` tooltip
+  whose `Herbs` were in `Stash (Altar)`. The copied slot was deleted afterwards.
+
+## Limitations
+
+- The tooltip uses the game's `displayName` text; it is not localized beyond
+  what the item database already exposes.
+- Only `PlayerStash`-backed storage grids are treated as containers. Generic
+  world loot `Container` objects do not open an inventory grid and are not
+  storage sources.
+- Closed base stashes contribute ingredients to recipe completion and tooltip
+  container names, but their items are not outlined because their grid is not
+  visible.
+
+## Notes
+
+- The outline is drawn per occupied grid cell, inset 2 px from the cell edge,
+  so adjacent highlighted slots keep a visible gap.
+- Storage containers themselves are never outlined. Their contents are only
+  outlined when their grid is open.
+- The mod targets `netstandard2.1` and references the game's BepInEx core and
+  managed assemblies exactly like Sulfur Save Manager.
+- Decompiled game source and local reference material stay in the gitignored
+  `reference/` folder and are never committed.

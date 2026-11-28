@@ -1,0 +1,710 @@
+using System;
+using System.Collections.Generic;
+using PerfectRandom.Sulfur.Core;
+using PerfectRandom.Sulfur.Core.Items;
+using PerfectRandom.Sulfur.Core.UI;
+using PerfectRandom.Sulfur.Core.UI.Inventory;
+using UnityEngine;
+
+namespace SulfurCookingAssistant;
+
+internal sealed class RecipeInfo
+{
+    internal RecipeData Recipe;
+    internal string ProductName;
+    internal int QuantityCreated;
+    internal List<IngredientDefinition> Required;
+    internal HashSet<ItemId> ItemIds;
+}
+
+internal sealed class IngredientAvailability
+{
+    internal ItemId ItemId;
+    internal string Name;
+    internal int Required;
+    internal int InInventory;
+    internal readonly Dictionary<string, int> InContainers = new Dictionary<string, int>();
+
+    internal int Total
+    {
+        get
+        {
+            int total = InInventory;
+            foreach (int amount in InContainers.Values)
+            {
+                total += amount;
+            }
+            return total;
+        }
+    }
+
+    internal int MissingFromInventory => Mathf.Max(0, Required - InInventory);
+    internal int MissingCompletely => Mathf.Max(0, Required - Total);
+}
+
+internal sealed class RecipeAvailability
+{
+    internal RecipeInfo Recipe;
+    internal List<IngredientAvailability> Ingredients;
+    internal bool FullyInInventory;
+    internal int MissingFromInventoryUnits;
+}
+
+internal sealed class ItemSource
+{
+    internal string Name;
+    internal bool IsInventory;
+    internal ItemGrid Grid;
+    internal readonly Dictionary<ItemId, int> Counts = new Dictionary<ItemId, int>();
+
+    internal void Add(ItemId id, int amount)
+    {
+        if (!id.IsValid || amount <= 0)
+        {
+            return;
+        }
+
+        if (Counts.TryGetValue(id, out int current))
+        {
+            Counts[id] = current + amount;
+        }
+        else
+        {
+            Counts[id] = amount;
+        }
+    }
+}
+
+internal sealed class DiscoveryResult
+{
+    internal List<RecipeInfo> Qualifying = new List<RecipeInfo>();
+    internal HashSet<ItemId> OutlinedItemIds = new HashSet<ItemId>();
+    internal Dictionary<ItemId, RecipeInfo> BestRecipeByItem = new Dictionary<ItemId, RecipeInfo>();
+    internal Dictionary<RecipeInfo, RecipeAvailability> Availability =
+        new Dictionary<RecipeInfo, RecipeAvailability>();
+    internal List<ItemSource> Sources = new List<ItemSource>();
+}
+
+/// <summary>
+/// Runtime view of the full cooking recipe database. The game keeps locked
+/// recipes in memory; only <see cref="RecipeData.IsLearned"/> changes.
+/// </summary>
+internal sealed class RecipeCatalog
+{
+    private RecipeDatabase database;
+    private int cachedRecipeCount = -1;
+    private int cachedKnownCount = -1;
+
+    internal readonly List<RecipeInfo> Undiscovered = new List<RecipeInfo>();
+    internal readonly Dictionary<ItemId, List<RecipeInfo>> ByIngredient =
+        new Dictionary<ItemId, List<RecipeInfo>>();
+
+    internal void RefreshIfNeeded(RecipeDatabase current)
+    {
+        if (current == null || SulfurSaveState.active == null ||
+            SulfurSaveState.active.KNOWN_RECIPES == null)
+        {
+            Clear();
+            return;
+        }
+
+        int knownCount = SulfurSaveState.active.KNOWN_RECIPES.Count;
+        if (ReferenceEquals(database, current) &&
+            cachedRecipeCount == current.Count &&
+            cachedKnownCount == knownCount)
+        {
+            return;
+        }
+
+        database = current;
+        cachedRecipeCount = current.Count;
+        cachedKnownCount = knownCount;
+        Undiscovered.Clear();
+        ByIngredient.Clear();
+
+        HashSet<string> seen = new HashSet<string>();
+        foreach (RecipeData recipe in EnumerateRecipes(current))
+        {
+            if (recipe.id == RecipeId.None || recipe.createsItem == ItemId.None)
+            {
+                continue;
+            }
+            if (!recipe.canBeCrafted || recipe.itemsNeeded == null || recipe.itemsNeeded.Count == 0)
+            {
+                continue;
+            }
+            if (recipe.IsLearned)
+            {
+                continue;
+            }
+
+            string key = string.IsNullOrEmpty(recipe.name)
+                ? recipe.id.value + ":" + recipe.createsItem.value
+                : recipe.name;
+            if (!seen.Add(key))
+            {
+                continue;
+            }
+
+            Dictionary<ItemId, int> aggregated = new Dictionary<ItemId, int>();
+            foreach (IngredientDefinition ingredient in recipe.itemsNeeded)
+            {
+                if (!ingredient.item.IsValid)
+                {
+                    continue;
+                }
+
+                int quantity = Mathf.Max(1, ingredient.quantity);
+                if (aggregated.TryGetValue(ingredient.item, out int currentQuantity))
+                {
+                    aggregated[ingredient.item] = currentQuantity + quantity;
+                }
+                else
+                {
+                    aggregated[ingredient.item] = quantity;
+                }
+            }
+
+            if (aggregated.Count == 0)
+            {
+                continue;
+            }
+
+            RecipeInfo info = new RecipeInfo
+            {
+                Recipe = recipe,
+                ProductName = ProductNameOf(recipe),
+                QuantityCreated = Mathf.Max(1, recipe.quantityCreated),
+                Required = new List<IngredientDefinition>(),
+                ItemIds = new HashSet<ItemId>()
+            };
+
+            foreach (KeyValuePair<ItemId, int> pair in aggregated)
+            {
+                info.Required.Add(new IngredientDefinition
+                {
+                    item = pair.Key,
+                    quantity = pair.Value
+                });
+                info.ItemIds.Add(pair.Key);
+            }
+
+            Undiscovered.Add(info);
+            foreach (ItemId itemId in info.ItemIds)
+            {
+                if (!ByIngredient.TryGetValue(itemId, out List<RecipeInfo> recipes))
+                {
+                    recipes = new List<RecipeInfo>();
+                    ByIngredient[itemId] = recipes;
+                }
+                recipes.Add(info);
+            }
+        }
+
+        Plugin.Log.LogDebug("Recipe catalog: " + Undiscovered.Count +
+            " undiscovered cooking recipes from " + cachedRecipeCount + " raw entries.");
+    }
+
+    private static IEnumerable<RecipeData> EnumerateRecipes(RecipeDatabase db)
+    {
+        if (db.cookingRecipes != null && db.cookingRecipes.Count > 0)
+        {
+            foreach (RecipeData recipe in db.cookingRecipes)
+            {
+                if (recipe.type == RecipeData.Types.cooking)
+                {
+                    yield return recipe;
+                }
+            }
+            yield break;
+        }
+
+        RecipeData[] raw = db.GetRawList();
+        if (raw == null)
+        {
+            yield break;
+        }
+
+        foreach (RecipeData recipe in raw)
+        {
+            if (recipe.type == RecipeData.Types.cooking)
+            {
+                yield return recipe;
+            }
+        }
+    }
+
+    private static string ProductNameOf(RecipeData recipe)
+    {
+        try
+        {
+            ItemDefinition definition = recipe.createsItem.GetAsset();
+            if (definition != null)
+            {
+                if (!string.IsNullOrEmpty(definition.displayName))
+                {
+                    return definition.displayName;
+                }
+
+                string localized = definition.LocalizedDisplayName;
+                if (!string.IsNullOrEmpty(localized))
+                {
+                    return localized;
+                }
+            }
+        }
+        catch (Exception)
+        {
+        }
+
+        return recipe.createsItem.ToString();
+    }
+
+    internal void Reset()
+    {
+        Clear();
+    }
+
+    private void Clear()
+    {
+        database = null;
+        cachedRecipeCount = -1;
+        cachedKnownCount = -1;
+        Undiscovered.Clear();
+        ByIngredient.Clear();
+    }
+}
+
+internal static class RecipeEvaluator
+{
+    internal static DiscoveryResult Evaluate(RecipeCatalog catalog, List<ItemSource> sources)
+    {
+        DiscoveryResult result = new DiscoveryResult
+        {
+            Sources = sources
+        };
+
+        if (catalog == null || sources == null || sources.Count == 0)
+        {
+            return result;
+        }
+
+        Dictionary<ItemId, int> totals = new Dictionary<ItemId, int>();
+        foreach (ItemSource source in sources)
+        {
+            foreach (KeyValuePair<ItemId, int> pair in source.Counts)
+            {
+                if (totals.TryGetValue(pair.Key, out int current))
+                {
+                    totals[pair.Key] = current + pair.Value;
+                }
+                else
+                {
+                    totals[pair.Key] = pair.Value;
+                }
+            }
+        }
+
+        foreach (RecipeInfo recipe in catalog.Undiscovered)
+        {
+            bool complete = true;
+            foreach (IngredientDefinition requirement in recipe.Required)
+            {
+                if (!totals.TryGetValue(requirement.item, out int owned) ||
+                    owned < requirement.quantity)
+                {
+                    complete = false;
+                    break;
+                }
+            }
+
+            if (!complete)
+            {
+                continue;
+            }
+
+            RecipeAvailability availability = BuildAvailability(recipe, sources);
+            result.Qualifying.Add(recipe);
+            result.Availability[recipe] = availability;
+
+            foreach (ItemId itemId in recipe.ItemIds)
+            {
+                result.OutlinedItemIds.Add(itemId);
+                if (!result.BestRecipeByItem.TryGetValue(itemId, out RecipeInfo current) ||
+                    IsBetter(availability, recipe, result.Availability[current], current))
+                {
+                    result.BestRecipeByItem[itemId] = recipe;
+                }
+            }
+        }
+
+        return result;
+    }
+
+    private static RecipeAvailability BuildAvailability(RecipeInfo recipe, List<ItemSource> sources)
+    {
+        RecipeAvailability availability = new RecipeAvailability
+        {
+            Recipe = recipe,
+            Ingredients = new List<IngredientAvailability>(),
+            FullyInInventory = true
+        };
+
+        foreach (IngredientDefinition requirement in recipe.Required)
+        {
+            ItemId itemId = requirement.item;
+            int required = Mathf.Max(1, requirement.quantity);
+            int inInventory = 0;
+
+            IngredientAvailability ingredient = new IngredientAvailability
+            {
+                ItemId = itemId,
+                Name = ItemNameOf(itemId),
+                Required = required
+            };
+
+            foreach (ItemSource source in sources)
+            {
+                source.Counts.TryGetValue(itemId, out int count);
+                if (count <= 0)
+                {
+                    continue;
+                }
+
+                if (source.IsInventory)
+                {
+                    inInventory += count;
+                }
+                else
+                {
+                    string name = source.Name;
+                    if (ingredient.InContainers.TryGetValue(name, out int current))
+                    {
+                        ingredient.InContainers[name] = current + count;
+                    }
+                    else
+                    {
+                        ingredient.InContainers[name] = count;
+                    }
+                }
+            }
+
+            ingredient.InInventory = inInventory;
+            if (inInventory < required)
+            {
+                availability.FullyInInventory = false;
+                availability.MissingFromInventoryUnits += required - inInventory;
+            }
+
+            availability.Ingredients.Add(ingredient);
+        }
+
+        return availability;
+    }
+
+    private static bool IsBetter(
+        RecipeAvailability candidateAvailability,
+        RecipeInfo candidate,
+        RecipeAvailability currentAvailability,
+        RecipeInfo current)
+    {
+        int candidateScore = Score(candidateAvailability, candidate);
+        int currentScore = Score(currentAvailability, current);
+        if (candidateScore != currentScore)
+        {
+            return candidateScore < currentScore;
+        }
+
+        if (candidate.QuantityCreated != current.QuantityCreated)
+        {
+            return candidate.QuantityCreated > current.QuantityCreated;
+        }
+
+        return string.Compare(candidate.Recipe.name, current.Recipe.name,
+            StringComparison.OrdinalIgnoreCase) < 0;
+    }
+
+    private static int Score(RecipeAvailability availability, RecipeInfo recipe)
+    {
+        return (availability.FullyInInventory ? 0 : 10000) +
+               availability.MissingFromInventoryUnits * 100 +
+               recipe.Required.Count;
+    }
+
+    internal static string ItemNameOf(ItemId itemId)
+    {
+        try
+        {
+            ItemDefinition definition = itemId.GetAsset();
+            if (definition != null)
+            {
+                if (!string.IsNullOrEmpty(definition.displayName))
+                {
+                    return definition.displayName;
+                }
+                return definition.LocalizedDisplayName;
+            }
+        }
+        catch (Exception)
+        {
+        }
+
+        return itemId.ToString();
+    }
+}
+
+internal static class RecipeContext
+{
+    internal static List<ItemSource> BuildSources(UIManager ui, GameManager game)
+    {
+        List<ItemSource> sources = new List<ItemSource>();
+        if (ui == null || ui.InventoryUI == null)
+        {
+            return sources;
+        }
+
+        ItemGrid inventory = ui.PlayerBackpackGrid;
+        if (inventory != null)
+        {
+            ItemSource source = new ItemSource
+            {
+                Name = "Inventory",
+                IsInventory = true,
+                Grid = inventory
+            };
+            AddGridCounts(source, inventory, includePaperdoll: true);
+            sources.Add(source);
+        }
+
+        bool inBase = game != null && game.IsPlayerAtChurch;
+        if (inBase)
+        {
+            AddBaseStashes(sources, ui);
+        }
+        else
+        {
+            AddCurrentMissionStash(sources, ui);
+        }
+
+        return sources;
+    }
+
+    private static void AddBaseStashes(List<ItemSource> sources, UIManager ui)
+    {
+        Dictionary<string, ItemSource> byIdentifier = new Dictionary<string, ItemSource>();
+        Dictionary<string, PlayerStash> stashes = FindStashComponents();
+
+        if (SulfurSaveState.active != null && SulfurSaveState.active.STASH != null)
+        {
+            foreach (KeyValuePair<string, SerializableList<InventoryData>> pair in
+                     SulfurSaveState.active.STASH)
+            {
+                if (pair.Value == null)
+                {
+                    continue;
+                }
+
+                string identifier = ParseStashIdentifier(pair.Key);
+                ItemSource source = CreateStashSource(identifier, stashes, ui, pair.Value);
+                if (source != null)
+                {
+                    byIdentifier[identifier] = source;
+                }
+            }
+        }
+
+        foreach (KeyValuePair<string, PlayerStash> pair in stashes)
+        {
+            if (byIdentifier.ContainsKey(pair.Key))
+            {
+                continue;
+            }
+
+            ItemSource source = CreateStashSource(pair.Key, stashes, ui, null);
+            if (source != null)
+            {
+                byIdentifier[pair.Key] = source;
+            }
+        }
+
+        if (ui.InventoryUI != null)
+        {
+            foreach (KeyValuePair<string, ServiceStation> pair in ui.InventoryUI.Stashes)
+            {
+                if (pair.Value is PlayerStash stash && !byIdentifier.ContainsKey(pair.Key))
+                {
+                    ItemSource source = CreateStashSource(pair.Key, stashes, ui, null);
+                    if (source != null)
+                    {
+                        byIdentifier[pair.Key] = source;
+                    }
+                }
+            }
+        }
+
+        foreach (ItemSource source in byIdentifier.Values)
+        {
+            sources.Add(source);
+        }
+    }
+
+    private static void AddCurrentMissionStash(List<ItemSource> sources, UIManager ui)
+    {
+        if (ui.InventoryUI.CurrentServiceStation is PlayerStash stash &&
+            stash.Grid != null)
+        {
+            ItemSource source = new ItemSource
+            {
+                Name = ContainerLabel(stash.StashIdentifier, stash),
+                IsInventory = false,
+                Grid = stash.Grid
+            };
+            AddGridCounts(source, stash.Grid, includePaperdoll: false);
+            sources.Add(source);
+        }
+    }
+
+    private static ItemSource CreateStashSource(
+        string identifier,
+        Dictionary<string, PlayerStash> stashes,
+        UIManager ui,
+        SerializableList<InventoryData> savedContents)
+    {
+        stashes.TryGetValue(identifier, out PlayerStash stash);
+        ItemGrid grid = ResolveStashGrid(identifier, stash, ui);
+
+        string label = ContainerLabel(identifier, stash);
+        if (string.IsNullOrEmpty(label))
+        {
+            return null;
+        }
+
+        ItemSource source = new ItemSource
+        {
+            Name = label,
+            IsInventory = false,
+            Grid = grid
+        };
+
+        if (grid != null && grid.gameObject.activeInHierarchy)
+        {
+            AddGridCounts(source, grid, includePaperdoll: false);
+        }
+        else if (savedContents != null)
+        {
+            foreach (InventoryData data in savedContents.list)
+            {
+                if (data != null && data.id.IsValid)
+                {
+                    source.Add(data.id, 1);
+                }
+            }
+        }
+
+        return source;
+    }
+
+    private static ItemGrid ResolveStashGrid(
+        string identifier,
+        PlayerStash stash,
+        UIManager ui)
+    {
+        if (stash != null && stash.Grid != null)
+        {
+            return stash.Grid;
+        }
+
+        if (ui != null && ui.InventoryUI != null)
+        {
+            return ui.InventoryUI.GetStashItemGrid(identifier);
+        }
+
+        return null;
+    }
+
+    private static Dictionary<string, PlayerStash> FindStashComponents()
+    {
+        Dictionary<string, PlayerStash> result = new Dictionary<string, PlayerStash>();
+        try
+        {
+            foreach (PlayerStash stash in UnityEngine.Object.FindObjectsByType<PlayerStash>(
+                         FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+            {
+                if (stash == null)
+                {
+                    continue;
+                }
+
+                string id = stash.StashIdentifier ?? "";
+                if (!result.ContainsKey(id))
+                {
+                    result[id] = stash;
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log.LogDebug("Could not enumerate player stashes: " + ex.Message);
+        }
+        return result;
+    }
+
+    private static void AddGridCounts(ItemSource source, ItemGrid grid, bool includePaperdoll)
+    {
+        if (grid == null)
+        {
+            return;
+        }
+
+        List<InventoryItem> items = includePaperdoll
+            ? grid.AllItems()
+            : grid.AllItemsInGridOnly();
+        foreach (InventoryItem item in items)
+        {
+            if (item != null && item.itemDefinition != null)
+            {
+                source.Add(item.itemDefinition.id, 1);
+            }
+        }
+    }
+
+    internal static string ParseStashIdentifier(string key)
+    {
+        if (string.IsNullOrEmpty(key) || key == "Stash")
+        {
+            return "";
+        }
+
+        const string prefix = "Stash_";
+        return key.StartsWith(prefix, StringComparison.Ordinal)
+            ? key.Substring(prefix.Length)
+            : key;
+    }
+
+    internal static string ContainerLabel(string identifier, PlayerStash stash)
+    {
+        if (!string.IsNullOrEmpty(identifier))
+        {
+            return CleanLabel(identifier);
+        }
+
+        if (stash != null)
+        {
+            string objectName = stash.gameObject.name ?? "";
+            objectName = objectName.Replace("(Clone)", "").Trim();
+            if (!string.IsNullOrEmpty(objectName) &&
+                !objectName.Equals("PlayerStash", StringComparison.OrdinalIgnoreCase) &&
+                !objectName.Equals("Stash", StringComparison.OrdinalIgnoreCase))
+            {
+                return CleanLabel(objectName);
+            }
+        }
+
+        return "Storage";
+    }
+
+    private static string CleanLabel(string value)
+    {
+        return value.Replace('_', ' ').Trim();
+    }
+}
