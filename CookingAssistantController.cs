@@ -22,7 +22,6 @@ internal sealed class CookingAssistantController : MonoBehaviour
     private bool wasOpen;
     private bool subscribed;
     private bool loggedDatabase;
-    private int lastLoggedSignature = -1;
 
     private void Awake()
     {
@@ -175,15 +174,6 @@ internal sealed class CookingAssistantController : MonoBehaviour
 
         ItemGrid stashGrid = GetOpenStashGrid(ui);
         outlines.Rebuild(evaluation, ui.PlayerBackpackGrid, stashGrid);
-
-        int signature = evaluation.OutlinedItemIds.Count * 1000 + evaluation.Qualifying.Count;
-        if (signature != lastLoggedSignature)
-        {
-            lastLoggedSignature = signature;
-            Plugin.Log.LogInfo("Outlining " + evaluation.OutlinedItemIds.Count +
-                " ingredient type(s) across " + evaluation.Qualifying.Count +
-                " undiscovered recipe(s); " + sources.Count + " item source(s).");
-        }
     }
 
     private void UpdateHover(UIManager ui)
@@ -258,7 +248,6 @@ internal sealed class CookingAssistantController : MonoBehaviour
         tooltip.Hide();
         evaluation = null;
         lastHovered = null;
-        lastLoggedSignature = -1;
     }
 
     private void OnSceneLoaded(Scene scene, LoadSceneMode mode)
