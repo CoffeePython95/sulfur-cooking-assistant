@@ -542,8 +542,25 @@ internal static class RecipeContext
             }
         }
 
-        foreach (ItemSource source in byIdentifier.Values)
+        List<KeyValuePair<string, ItemSource>> entries =
+            new List<KeyValuePair<string, ItemSource>>(byIdentifier);
+        entries.Sort((a, b) => string.Compare(a.Key, b.Key, StringComparison.OrdinalIgnoreCase));
+
+        Dictionary<string, int> usedNames = new Dictionary<string, int>();
+        foreach (KeyValuePair<string, ItemSource> pair in entries)
         {
+            ItemSource source = pair.Value;
+            if (usedNames.TryGetValue(source.Name, out int count))
+            {
+                count++;
+                usedNames[source.Name] = count;
+                source.Name = source.Name + " " + count;
+            }
+            else
+            {
+                usedNames[source.Name] = 1;
+            }
+
             sources.Add(source);
         }
     }
@@ -683,28 +700,88 @@ internal static class RecipeContext
 
     internal static string ContainerLabel(string identifier, PlayerStash stash)
     {
-        if (!string.IsNullOrEmpty(identifier))
+        string raw = !string.IsNullOrEmpty(identifier)
+            ? identifier
+            : stash != null ? stash.gameObject.name : null;
+        return FriendlyStashName(raw);
+    }
+
+    /// <summary>
+    /// Turns authored names such as "Stash_Toilet", "Stash (Altar)" and
+    /// "PlayerStash" into labels players can scan quickly.
+    /// </summary>
+    private static string FriendlyStashName(string raw)
+    {
+        if (string.IsNullOrEmpty(raw))
         {
-            return CleanLabel(identifier);
+            return "Storage";
         }
 
-        if (stash != null)
+        string value = raw.Replace("(Clone)", "").Trim();
+        value = value.Replace('_', ' ').Trim();
+
+        if (value.Equals("PlayerStash", StringComparison.OrdinalIgnoreCase) ||
+            value.Equals("Stash", StringComparison.OrdinalIgnoreCase) ||
+            value.Equals("Player Stash", StringComparison.OrdinalIgnoreCase))
         {
-            string objectName = stash.gameObject.name ?? "";
-            objectName = objectName.Replace("(Clone)", "").Trim();
-            if (!string.IsNullOrEmpty(objectName) &&
-                !objectName.Equals("PlayerStash", StringComparison.OrdinalIgnoreCase) &&
-                !objectName.Equals("Stash", StringComparison.OrdinalIgnoreCase))
+            return "Storage";
+        }
+
+        if (value.StartsWith("Stash ", StringComparison.OrdinalIgnoreCase))
+        {
+            value = value.Substring(6).Trim();
+        }
+        else if (value.StartsWith("Stash", StringComparison.OrdinalIgnoreCase) &&
+                 value.Length > 5)
+        {
+            value = value.Substring(5).Trim();
+        }
+
+        if (value.StartsWith("(", StringComparison.Ordinal))
+        {
+            int close = value.IndexOf(')');
+            if (close > 1)
             {
-                return CleanLabel(objectName);
+                string inner = value.Substring(1, close - 1).Trim();
+                string suffix = value.Substring(close + 1).Trim();
+                value = string.IsNullOrEmpty(suffix) ? inner : inner + " " + suffix;
             }
         }
 
-        return "Storage";
+        value = value.Trim('(', ')', '-', ':', ' ');
+        if (value.EndsWith(" Stash", StringComparison.OrdinalIgnoreCase))
+        {
+            value = value.Substring(0, value.Length - 6).Trim();
+        }
+
+        if (string.IsNullOrEmpty(value))
+        {
+            return "Storage";
+        }
+
+        if (char.IsDigit(value[0]))
+        {
+            return "Stash " + value;
+        }
+
+        if (!ContainsAny(value, "stash", "storage", "chest", "container", "cabinet",
+                "crate", "box", "shelf", "rack", "drawer", "locker", "barrel"))
+        {
+            value += " Stash";
+        }
+
+        return char.ToUpperInvariant(value[0]) + value.Substring(1);
     }
 
-    private static string CleanLabel(string value)
+    private static bool ContainsAny(string value, params string[] terms)
     {
-        return value.Replace('_', ' ').Trim();
+        foreach (string term in terms)
+        {
+            if (value.IndexOf(term, StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                return true;
+            }
+        }
+        return false;
     }
 }

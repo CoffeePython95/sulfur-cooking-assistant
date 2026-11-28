@@ -11,9 +11,10 @@ where the missing ingredients are stored.
   unlocked.
 - Reads the player inventory plus base storage (in the Church hub) or the
   currently open storage container (on a mission).
-- Outlines qualifying ingredient stacks in yellow on the inventory grid.
+- Outlines qualifying ingredient stacks in high-contrast cyan on the
+  inventory grid.
 - Hovering an outlined item turns that item and every other item in the same
-  recipe green, and opens a recipe panel with:
+  recipe hot magenta, and opens a recipe panel with:
   - the product and output quantity,
   - every ingredient and required quantity,
   - whether the complete set is in the inventory,
@@ -68,12 +69,13 @@ These were verified against the installed game and the game assemblies:
   mission, only `InventoryUI.CurrentServiceStation as PlayerStash` is used,
   which is set by `PlayerStash.Enter` and cleared on exit.
 - **UI**: `ItemGrid` exposes `GridSlot.visual` rect transforms, so the mod can
-  draw an inset border per occupied cell without touching item sprites. The
+  draw one inset rectangle around an item's whole footprint without touching
+  item sprites. The
   recipe panel is a canvas child with an override sorting order, similar to
   how the game parents its own item description to `UIManager.Canvas`.
 - **Runtime smoke test**: with a copied save loaded in the Church, the mod
   reported 19 outlined ingredient types across 33 undiscovered recipes using
-  14 item sources, created 11 cell borders, and produced an `Omelette` tooltip
+  14 item sources, created 11 item borders, and produced an `Omelette` tooltip
   whose `Herbs` were in `Stash (Altar)`. The copied slot was deleted afterwards.
 
 ## Limitations
@@ -89,8 +91,11 @@ These were verified against the installed game and the game assemblies:
 
 ## Notes
 
-- The outline is drawn per occupied grid cell, inset 2 px from the cell edge,
-  so adjacent highlighted slots keep a visible gap.
+- The outline is one rectangle around the item's whole footprint, inset 2 px
+  from the footprint edge. Multi-cell items are not split into per-cell boxes,
+  and adjacent highlighted items keep a visible gap.
+- Stash labels are normalized for readability, for example `Stash_Toilet` and
+  `Stash (Altar)` become `Toilet Stash` and `Altar Stash`.
 - Storage containers themselves are never outlined. Their contents are only
   outlined when their grid is open.
 - The mod targets `netstandard2.1` and references the game's BepInEx core and

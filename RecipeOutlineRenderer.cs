@@ -7,24 +7,27 @@ using UnityEngine.UI;
 namespace SulfurCookingAssistant;
 
 /// <summary>
-/// Draws one inset border per occupied grid cell. The border is deliberately
-/// smaller than the cell so neighbouring outlined slots always keep a gap.
+/// Draws one inset rectangular border around the whole footprint of an item.
+/// A 2x1, 1x2 or 2x2 item therefore gets one rectangle, not one box per cell.
+/// The border is inset from the footprint so neighbouring outlined items keep
+/// a visible gap between their rectangles.
 /// </summary>
 internal sealed class RecipeOutlineRenderer
 {
-    internal static readonly Color Yellow = new Color(1f, 0.93f, 0.08f, 1f);
-    internal static readonly Color Green = new Color(0.36f, 0.92f, 0.38f, 1f);
+    // Deliberately not yellow/gold: the vanilla inventory grid is already gold.
+    internal static readonly Color AvailableColor = new Color(0.08f, 0.88f, 1f, 1f);
+    internal static readonly Color HoverColor = new Color(1f, 0.18f, 0.74f, 1f);
 
     private const float Inset = 2f;
-    private const float Thickness = 2f;
+    private const float Thickness = 2.5f;
 
-    private sealed class CellOutline
+    private sealed class ItemOutline
     {
         internal readonly GameObject Root;
         internal readonly ItemId ItemId;
         private readonly Image[] strips;
 
-        internal CellOutline(GameObject root, ItemId itemId, Image[] strips)
+        internal ItemOutline(GameObject root, ItemId itemId, Image[] strips)
         {
             Root = root;
             ItemId = itemId;
@@ -48,7 +51,7 @@ internal sealed class RecipeOutlineRenderer
         }
     }
 
-    private readonly List<CellOutline> cells = new List<CellOutline>();
+    private readonly List<ItemOutline> outlines = new List<ItemOutline>();
     private readonly Dictionary<ItemGrid, GameObject> roots =
         new Dictionary<ItemGrid, GameObject>();
 
@@ -69,24 +72,24 @@ internal sealed class RecipeOutlineRenderer
 
     internal void ApplyHover(RecipeInfo recipe)
     {
-        foreach (CellOutline cell in cells)
+        foreach (ItemOutline outline in outlines)
         {
-            bool partOfRecipe = recipe != null && recipe.ItemIds.Contains(cell.ItemId);
-            cell.SetColor(partOfRecipe ? Green : Yellow);
+            bool partOfRecipe = recipe != null && recipe.ItemIds.Contains(outline.ItemId);
+            outline.SetColor(partOfRecipe ? HoverColor : AvailableColor);
         }
     }
 
     internal void Clear()
     {
-        foreach (CellOutline cell in cells)
+        foreach (ItemOutline outline in outlines)
         {
-            if (cell.Root != null)
+            if (outline.Root != null)
             {
-                cell.Root.SetActive(false);
-                Object.Destroy(cell.Root);
+                outline.Root.SetActive(false);
+                Object.Destroy(outline.Root);
             }
         }
-        cells.Clear();
+        outlines.Clear();
 
         List<ItemGrid> dead = null;
         foreach (KeyValuePair<ItemGrid, GameObject> pair in roots)
@@ -134,24 +137,7 @@ internal sealed class RecipeOutlineRenderer
                 continue;
             }
 
-            Vector2Int origin = item.gridPosition;
-            Vector2Int size = item.InventorySize;
-            if (origin.x < 0 || origin.y < 0)
-            {
-                continue;
-            }
-
-            for (int x = 0; x < size.x; x++)
-            {
-                for (int y = 0; y < size.y; y++)
-                {
-                    GridSlot slot = grid.GetSlotAt(origin.x + x, origin.y + y);
-                    if (slot != null && slot.visual != null)
-                    {
-                        AddCell(root.transform, grid, slot, item.itemDefinition.id);
-                    }
-                }
-            }
+            AddItemOutline(root.transform, grid, item);
         }
 
         root.transform.SetAsLastSibling();
@@ -177,19 +163,70 @@ internal sealed class RecipeOutlineRenderer
         return root;
     }
 
-    private void AddCell(Transform parent, ItemGrid grid, GridSlot slot, ItemId itemId)
+    private void AddItemOutline(Transform parent, ItemGrid grid, InventoryItem item)
     {
-        RectTransform visual = slot.visual.transform as RectTransform;
-        if (visual == null || !visual.gameObject.activeInHierarchy)
+        Vector2Int origin = item.gridPosition;
+        Vector2Int size = item.InventorySize;
+        if (origin.x < 0 || origin.y < 0 || size.x <= 0 || size.y <= 0)
         {
             return;
         }
 
-        Rect sourceRect = visual.rect;
-        Vector3 minWorld = visual.TransformPoint(new Vector3(sourceRect.xMin, sourceRect.yMin, 0f));
-        Vector3 maxWorld = visual.TransformPoint(new Vector3(sourceRect.xMax, sourceRect.yMax, 0f));
-        Vector3 min = grid.RectTransform.InverseTransformPoint(minWorld);
-        Vector3 max = grid.RectTransform.InverseTransformPoint(maxWorld);
+        bool hasBounds = false;
+        int foundCells = 0;
+        Vector2 min = Vector2.zero;
+        Vector2 max = Vector2.zero;
+
+        for (int x = 0; x < size.x; x++)
+        {
+            for (int y = 0; y < size.y; y++)
+            {
+                GridSlot slot = grid.GetSlotAt(origin.x + x, origin.y + y);
+                RectTransform visual = slot != null && slot.visual != null
+                    ? slot.visual.transform as RectTransform
+                    : null;
+                if (visual == null || !visual.gameObject.activeInHierarchy)
+                {
+                    continue;
+                }
+
+                Rect sourceRect = visual.rect;
+                Vector3 minWorld = visual.TransformPoint(
+                    new Vector3(sourceRect.xMin, sourceRect.yMin, 0f));
+                Vector3 maxWorld = visual.TransformPoint(
+                    new Vector3(sourceRect.xMax, sourceRect.yMax, 0f));
+                Vector3 localMin = grid.RectTransform.InverseTransformPoint(minWorld);
+                Vector3 localMax = grid.RectTransform.InverseTransformPoint(maxWorld);
+
+                Vector2 cellMin = new Vector2(
+                    Mathf.Min(localMin.x, localMax.x),
+                    Mathf.Min(localMin.y, localMax.y));
+                Vector2 cellMax = new Vector2(
+                    Mathf.Max(localMin.x, localMax.x),
+                    Mathf.Max(localMin.y, localMax.y));
+
+                if (!hasBounds)
+                {
+                    min = cellMin;
+                    max = cellMax;
+                    hasBounds = true;
+                }
+                else
+                {
+                    min = Vector2.Min(min, cellMin);
+                    max = Vector2.Max(max, cellMax);
+                }
+
+                foundCells++;
+            }
+        }
+
+        // If part of the footprint is not currently visible, skip the item
+        // rather than drawing a misleading partial rectangle.
+        if (!hasBounds || foundCells != size.x * size.y)
+        {
+            return;
+        }
 
         float width = max.x - min.x;
         float height = max.y - min.y;
@@ -198,29 +235,29 @@ internal sealed class RecipeOutlineRenderer
             return;
         }
 
-        GameObject cellObject = new GameObject("Cell", typeof(RectTransform));
-        RectTransform cell = cellObject.GetComponent<RectTransform>();
-        cell.SetParent(parent, false);
-        cell.anchorMin = Vector2.zero;
-        cell.anchorMax = Vector2.zero;
-        cell.pivot = Vector2.zero;
-        cell.anchoredPosition = new Vector2(min.x + Inset, min.y + Inset);
-        cell.sizeDelta = new Vector2(width - Inset * 2f, height - Inset * 2f);
+        GameObject outlineObject = new GameObject("Item", typeof(RectTransform));
+        RectTransform outline = outlineObject.GetComponent<RectTransform>();
+        outline.SetParent(parent, false);
+        outline.anchorMin = Vector2.zero;
+        outline.anchorMax = Vector2.zero;
+        outline.pivot = Vector2.zero;
+        outline.anchoredPosition = new Vector2(min.x + Inset, min.y + Inset);
+        outline.sizeDelta = new Vector2(width - Inset * 2f, height - Inset * 2f);
 
-        Image top = AddStrip(cell, "Top",
+        Image top = AddStrip(outline, "Top",
             new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, 1f),
             Vector2.zero, new Vector2(0f, Thickness));
-        Image bottom = AddStrip(cell, "Bottom",
+        Image bottom = AddStrip(outline, "Bottom",
             new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0f, 0f),
             Vector2.zero, new Vector2(0f, Thickness));
-        Image left = AddStrip(cell, "Left",
+        Image left = AddStrip(outline, "Left",
             new Vector2(0f, 0f), new Vector2(0f, 1f), new Vector2(0f, 0f),
             Vector2.zero, new Vector2(Thickness, 0f));
-        Image right = AddStrip(cell, "Right",
+        Image right = AddStrip(outline, "Right",
             new Vector2(1f, 0f), new Vector2(1f, 1f), new Vector2(1f, 0f),
             Vector2.zero, new Vector2(Thickness, 0f));
 
-        cells.Add(new CellOutline(cellObject, itemId,
+        outlines.Add(new ItemOutline(outlineObject, item.itemDefinition.id,
             new[] { top, bottom, left, right }));
     }
 
@@ -243,7 +280,7 @@ internal sealed class RecipeOutlineRenderer
         strip.sizeDelta = sizeDelta;
 
         Image image = stripObject.GetComponent<Image>();
-        image.color = Yellow;
+        image.color = AvailableColor;
         image.raycastTarget = false;
         return image;
     }
