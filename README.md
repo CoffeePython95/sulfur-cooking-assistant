@@ -24,8 +24,8 @@ where the missing ingredients are stored.
 - Away from the base, shows a dim cyan outline for items that would complete
   an unknown recipe using ingredients stored in base storage. The guide labels
   those ingredients as `In base`.
-- Items wanted by an active NPC quest get a lime outline. Quest outlines take
-  priority over all cooking outline states.
+- Items wanted by an active NPC quest get a muted olive-green outline. Quest
+  outlines take priority over all cooking outline states.
 - Hovering an outlined item turns that item and every other item in the same
   recipe hot magenta, dims outlines for unrelated recipes, and appends a
   cooking guide to the game's existing item tooltip with:

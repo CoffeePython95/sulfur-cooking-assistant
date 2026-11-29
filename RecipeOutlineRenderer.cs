@@ -19,7 +19,7 @@ internal sealed class RecipeOutlineRenderer
     internal static readonly Color HoverColor = new Color(1f, 0.18f, 0.74f, 1f);
     internal static readonly Color DimmedColor = new Color(0.08f, 0.88f, 1f, 0.32f);
     internal static readonly Color HintColor = new Color(0.08f, 0.88f, 1f, 0.42f);
-    internal static readonly Color QuestColor = new Color(0.66f, 1f, 0.16f, 1f);
+    internal static readonly Color QuestColor = new Color(0.34f, 0.62f, 0.18f, 1f);
 
     private const float Inset = 2f;
     private const float Thickness = 2.5f;
