@@ -29,6 +29,8 @@ where the missing ingredients are stored.
 - Optional `ShowMissingOnHover` (on by default): hovering **any** ingredient of
   an undiscovered recipe shows the closest recipe and what is still needed to
   complete it, even when the player does not own every ingredient yet.
+- Shows the native sell/buy price row in primary item tooltips outside shops,
+  not only while trading.
 - Recomputes on grid/inventory/stash changes, not every frame.
 - Never writes save data, recipe unlock state, inventories, or containers.
 
