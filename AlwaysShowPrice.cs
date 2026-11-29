@@ -1,5 +1,4 @@
 using System.Reflection;
-using HarmonyLib;
 using PerfectRandom.Sulfur.Core.Items;
 using PerfectRandom.Sulfur.Core.UI;
 using PerfectRandom.Sulfur.Core.UI.ItemDescription;
@@ -9,50 +8,53 @@ namespace SulfurCookingAssistant;
 
 /// <summary>
 /// The vanilla tooltip only reveals the price row while a shop is open.
-/// Keep the same native row visible for normal inventory tooltips too.
+/// Keep the same native row visible outside shops, and always move it to the
+/// end of the tooltip after any cooking-guide rows have been appended.
 /// </summary>
-[HarmonyPatch(typeof(ItemDescription), nameof(ItemDescription.Setup),
-    new[] { typeof(InventoryItem) })]
-internal static class AlwaysShowPricePatch
+internal static class AlwaysShowPrice
 {
     private static FieldInfo priceField;
     private static FieldInfo discountField;
     private static bool fieldsSearched;
 
-    private static void Postfix(ItemDescription __instance, InventoryItem inventoryItem)
+    internal static void Apply(ItemDescription description, InventoryItem item)
     {
-        if (__instance == null || !__instance.isPrimary ||
-            inventoryItem == null || inventoryItem.itemDefinition == null)
+        if (description == null || item == null || item.itemDefinition == null)
         {
-            return;
-        }
-
-        UIManager ui = UIManager.Instance;
-        if (ui == null || ui.InventoryUI == null || ui.InventoryUI.InShopUI)
-        {
-            // Shops already populate the native price row themselves.
             return;
         }
 
         try
         {
             EnsureFields();
-            if (!(priceField?.GetValue(__instance) is ItemDescriptionAttribute price))
+            if (!(priceField?.GetValue(description) is ItemDescriptionAttribute price))
             {
                 return;
             }
 
-            int value = inventoryItem.OwnedByPlayer
-                ? inventoryItem.PriceSell
-                : inventoryItem.PriceBuy;
+            UIManager ui = UIManager.Instance;
+            bool inShop = ui != null && ui.InventoryUI != null &&
+                ui.InventoryUI.InShopUI;
 
+            if (inShop)
+            {
+                // The game already filled the row. Only reorder it below the
+                // cooking guide.
+                if (price.gameObject.activeSelf)
+                {
+                    price.transform.SetSiblingIndex(10000);
+                }
+                return;
+            }
+
+            int value = item.OwnedByPlayer ? item.PriceSell : item.PriceBuy;
             price.SetDefaultColor();
             price.gameObject.SetActive(true);
-            price.transform.SetSiblingIndex(10000);
             price.SetAltValue("");
             price.SetValue("", value.ToString());
+            price.transform.SetSiblingIndex(10000);
 
-            if (discountField?.GetValue(__instance) is Image discountIcon)
+            if (discountField?.GetValue(description) is Image discountIcon)
             {
                 discountIcon.gameObject.SetActive(false);
             }

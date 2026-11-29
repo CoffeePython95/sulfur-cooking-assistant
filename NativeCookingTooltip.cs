@@ -19,32 +19,37 @@ internal static class NativeCookingTooltipPatch
 {
     private static void Postfix(ItemDescription __instance, InventoryItem inventoryItem)
     {
-        if (!Plugin.ShowTooltips.Value || __instance == null || !__instance.isPrimary ||
+        if (__instance == null || !__instance.isPrimary ||
             inventoryItem == null || inventoryItem.itemDefinition == null)
         {
             return;
         }
 
-        CookingAssistantController controller = CookingAssistantController.Instance;
-        if (controller == null)
+        if (Plugin.ShowTooltips.Value)
         {
-            return;
-        }
-
-        try
-        {
-            if (controller.TryGetRecipeForTooltip(
-                    inventoryItem.itemDefinition.id,
-                    out RecipeInfo recipe,
-                    out RecipeAvailability availability))
+            CookingAssistantController controller = CookingAssistantController.Instance;
+            if (controller != null)
             {
-                NativeCookingTooltip.Append(__instance, recipe, availability);
+                try
+                {
+                    if (controller.TryGetRecipeForTooltip(
+                            inventoryItem.itemDefinition.id,
+                            out RecipeInfo recipe,
+                            out RecipeAvailability availability))
+                    {
+                        NativeCookingTooltip.Append(__instance, recipe, availability);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Plugin.Log.LogWarning(
+                        "Could not append the cooking guide to the item tooltip: " + ex);
+                }
             }
         }
-        catch (Exception ex)
-        {
-            Plugin.Log.LogWarning("Could not append the cooking guide to the item tooltip: " + ex);
-        }
+
+        // Always last: price must stay below the cooking guide.
+        AlwaysShowPrice.Apply(__instance, inventoryItem);
     }
 }
 
