@@ -14,7 +14,6 @@ internal sealed class CookingAssistantController : MonoBehaviour
 
     private readonly RecipeCatalog catalog = new RecipeCatalog();
     private readonly RecipeOutlineRenderer outlines = new RecipeOutlineRenderer();
-    private readonly RecipeTooltipUI tooltip = new RecipeTooltipUI();
 
     private DiscoveryResult evaluation;
     private InventoryItem lastHovered;
@@ -39,7 +38,6 @@ internal sealed class CookingAssistantController : MonoBehaviour
         }
 
         outlines.Clear();
-        tooltip.Destroy();
 
         if (Instance == this)
         {
@@ -157,7 +155,6 @@ internal sealed class CookingAssistantController : MonoBehaviour
     {
         evaluation = null;
         lastHovered = null;
-        tooltip.Hide();
 
         AsyncAssetLoading assets = AsyncAssetLoading.Instance;
         if (assets == null || assets.recipeDatabase == null)
@@ -179,26 +176,22 @@ internal sealed class CookingAssistantController : MonoBehaviour
     private void UpdateHover(UIManager ui)
     {
         InventoryItem hovered = ui.InventoryUI.hoveredOrNavigatedInventoryItem;
-        if (hovered != null)
+        bool outlined = false;
+        if (hovered != null && hovered.itemDefinition != null)
         {
             ItemGrid containing = hovered.ContainingGrid;
             bool visible = containing != null && containing.gameObject.activeInHierarchy &&
                 (containing == ui.PlayerBackpackGrid || containing == GetOpenStashGrid(ui));
-            bool outlined = hovered.itemDefinition != null &&
-                evaluation.OutlinedItemIds.Contains(hovered.itemDefinition.id);
-            bool allowHover = outlined || Plugin.ShowMissingOnHover.Value;
-            if (!visible || hovered.itemDefinition == null || !allowHover)
-            {
-                hovered = null;
-            }
+            outlined = visible && evaluation.OutlinedItemIds.Contains(hovered.itemDefinition.id);
+        }
+
+        if (!outlined)
+        {
+            hovered = null;
         }
 
         if (hovered == lastHovered)
         {
-            if (hovered != null)
-            {
-                tooltip.UpdatePosition();
-            }
             return;
         }
 
@@ -206,29 +199,43 @@ internal sealed class CookingAssistantController : MonoBehaviour
         if (hovered == null)
         {
             outlines.ApplyHover(null);
-            tooltip.Hide();
             return;
         }
 
-        bool isOutlined = evaluation.OutlinedItemIds.Contains(hovered.itemDefinition.id);
-        if (RecipeEvaluator.TryGetBestRecipeForItem(
-                catalog,
-                evaluation,
-                hovered.itemDefinition.id,
-                Plugin.ShowMissingOnHover.Value,
-                out RecipeInfo recipe,
-                out RecipeAvailability availability))
+        if (evaluation.BestRecipeByItem.TryGetValue(
+                hovered.itemDefinition.id, out RecipeInfo recipe))
         {
-            // Keep the normal recipe-set highlight only for items that are
-            // already part of a completable recipe. Incomplete previews show
-            // their missing information without recolouring the whole grid.
-            outlines.ApplyHover(isOutlined ? recipe : null);
-            tooltip.Show(availability);
-            return;
+            outlines.ApplyHover(recipe);
+        }
+        else
+        {
+            outlines.ApplyHover(null);
+        }
+    }
+
+    /// <summary>
+    /// Used by the native item-tooltip patch. Completable recipes are always
+    /// eligible; incomplete previews depend on ShowMissingOnHover.
+    /// </summary>
+    internal bool TryGetRecipeForTooltip(
+        ItemId itemId,
+        out RecipeInfo recipe,
+        out RecipeAvailability availability)
+    {
+        recipe = null;
+        availability = null;
+        if (evaluation == null || catalog == null)
+        {
+            return false;
         }
 
-        outlines.ApplyHover(null);
-        tooltip.Hide();
+        return RecipeEvaluator.TryGetBestRecipeForItem(
+            catalog,
+            evaluation,
+            itemId,
+            Plugin.ShowMissingOnHover.Value,
+            out recipe,
+            out availability);
     }
 
     private static ItemGrid GetOpenStashGrid(UIManager ui)
@@ -245,7 +252,6 @@ internal sealed class CookingAssistantController : MonoBehaviour
     private void ClearAll()
     {
         outlines.Clear();
-        tooltip.Hide();
         evaluation = null;
         lastHovered = null;
     }

@@ -1,0 +1,201 @@
+using System;
+using System.Collections.Generic;
+using System.Reflection;
+using HarmonyLib;
+using PerfectRandom.Sulfur.Core;
+using PerfectRandom.Sulfur.Core.Items;
+using PerfectRandom.Sulfur.Core.UI.ItemDescription;
+
+namespace SulfurCookingAssistant;
+
+/// <summary>
+/// Appends the cooking guide to the game's own item tooltip. The game's
+/// description rows are pooled, so the guide rows are released together with
+/// the tooltip when it is hidden or rebuilt.
+/// </summary>
+[HarmonyPatch(typeof(ItemDescription), nameof(ItemDescription.Setup),
+    new[] { typeof(InventoryItem) })]
+internal static class NativeCookingTooltipPatch
+{
+    private static void Postfix(ItemDescription __instance, InventoryItem inventoryItem)
+    {
+        if (!Plugin.ShowTooltips.Value || __instance == null || !__instance.isPrimary ||
+            inventoryItem == null || inventoryItem.itemDefinition == null)
+        {
+            return;
+        }
+
+        CookingAssistantController controller = CookingAssistantController.Instance;
+        if (controller == null)
+        {
+            return;
+        }
+
+        try
+        {
+            if (controller.TryGetRecipeForTooltip(
+                    inventoryItem.itemDefinition.id,
+                    out RecipeInfo recipe,
+                    out RecipeAvailability availability))
+            {
+                NativeCookingTooltip.Append(__instance, recipe, availability);
+            }
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log.LogWarning("Could not append the cooking guide to the item tooltip: " + ex);
+        }
+    }
+}
+
+internal static class NativeCookingTooltip
+{
+    private static MethodInfo addDescriptionText;
+    private static bool methodSearched;
+
+    internal static void Append(
+        ItemDescription description,
+        RecipeInfo recipe,
+        RecipeAvailability availability)
+    {
+        MethodInfo addRow = GetAddMethod();
+        if (addRow == null)
+        {
+            return;
+        }
+
+        AddRow(description, addRow,
+            "<size=90%><color=#D6B44A>COOKING GUIDE - UNDISCOVERED RECIPE</color></size>");
+
+        string product = "<b>" + Safe(recipe.ProductName) + "</b>";
+        if (recipe.QuantityCreated > 1)
+        {
+            product += "   <color=#CFC6B8>x" + recipe.QuantityCreated + "</color>";
+        }
+        AddRow(description, addRow, product);
+
+        foreach (IngredientAvailability ingredient in availability.Ingredients)
+        {
+            string line = "- " + Safe(ingredient.Name) + " x" + ingredient.Required +
+                "   <color=#928B7E>inventory " + ingredient.InInventory;
+
+            List<string> containers = new List<string>(ingredient.InContainers.Keys);
+            containers.Sort(StringComparer.OrdinalIgnoreCase);
+            foreach (string container in containers)
+            {
+                line += ", " + Safe(container) + " " + ingredient.InContainers[container];
+            }
+            line += "</color>";
+
+            int stillNeeded = Math.Max(0, ingredient.Required - ingredient.Total);
+            if (stillNeeded > 0)
+            {
+                line += "   <color=#FF8A66>need " + stillNeeded + " more</color>";
+            }
+
+            AddRow(description, addRow, line);
+        }
+
+        if (availability.FullyInInventory)
+        {
+            AddRow(description, addRow,
+                "<color=#8FD07A>Complete set is in your inventory.</color>");
+            return;
+        }
+
+        List<string> missing = new List<string>();
+        Dictionary<string, List<string>> byContainer = new Dictionary<string, List<string>>();
+        foreach (IngredientAvailability ingredient in availability.Ingredients)
+        {
+            if (ingredient.MissingCompletely > 0)
+            {
+                missing.Add(Safe(ingredient.Name) + " x" + ingredient.MissingCompletely);
+            }
+
+            foreach (KeyValuePair<string, int> pair in ingredient.InContainers)
+            {
+                if (!byContainer.TryGetValue(pair.Key, out List<string> items))
+                {
+                    items = new List<string>();
+                    byContainer[pair.Key] = items;
+                }
+                items.Add(Safe(ingredient.Name) + " x" + pair.Value);
+            }
+        }
+
+        if (missing.Count > 0)
+        {
+            AddRow(description, addRow,
+                "<color=#FF8A66>Still needed to complete:</color> " +
+                string.Join(", ", missing.ToArray()));
+        }
+
+        if (byContainer.Count > 0)
+        {
+            List<string> containerNames = new List<string>(byContainer.Keys);
+            containerNames.Sort(StringComparer.OrdinalIgnoreCase);
+            List<string> parts = new List<string>();
+            foreach (string container in containerNames)
+            {
+                parts.Add(Safe(container) + ": " + string.Join(", ", byContainer[container].ToArray()));
+            }
+
+            string label = missing.Count > 0
+                ? "Also in storage:"
+                : "All ingredients are owned, but in storage:";
+            AddRow(description, addRow,
+                "<color=#E0BE55>" + label + "</color> " + string.Join("; ", parts.ToArray()));
+        }
+
+        if (missing.Count == 0 && byContainer.Count == 0)
+        {
+            AddRow(description, addRow,
+                "<color=#FF8A66>Some ingredients are still missing.</color>");
+        }
+    }
+
+    private static void AddRow(ItemDescription description, MethodInfo addRow, string text)
+    {
+        if (string.IsNullOrEmpty(text))
+        {
+            return;
+        }
+
+        object[] arguments = { text, 10000 };
+        addRow.Invoke(description, arguments);
+    }
+
+    private static MethodInfo GetAddMethod()
+    {
+        if (methodSearched)
+        {
+            return addDescriptionText;
+        }
+
+        methodSearched = true;
+        addDescriptionText = typeof(ItemDescription).GetMethod(
+            "AddDescriptionText",
+            BindingFlags.Instance | BindingFlags.NonPublic,
+            null,
+            new[] { typeof(string), typeof(int).MakeByRefType() },
+            null);
+
+        if (addDescriptionText == null)
+        {
+            Plugin.Log.LogWarning("Could not find ItemDescription.AddDescriptionText; " +
+                "the cooking guide cannot be added to the native tooltip.");
+        }
+
+        return addDescriptionText;
+    }
+
+    private static string Safe(string value)
+    {
+        if (string.IsNullOrEmpty(value))
+        {
+            return "?";
+        }
+
+        return value.Replace("<", "(").Replace(">", ")");
+    }
+}

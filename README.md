@@ -14,7 +14,8 @@ where the missing ingredients are stored.
 - Outlines qualifying ingredient stacks in high-contrast cyan on the
   inventory grid.
 - Hovering an outlined item turns that item and every other item in the same
-  recipe hot magenta, and opens a recipe panel with:
+  recipe hot magenta, and appends a cooking guide to the game's existing item
+  tooltip with:
   - the product and output quantity,
   - every ingredient and required quantity,
   - whether the complete set is in the inventory,
@@ -48,7 +49,7 @@ copy, or `-GameDir`/`SULFUR_DIR` for a non-default install.
 | Section | Key | Default | Meaning |
 | --- | --- | --- | --- |
 | General | Enabled | true | Enable recipe discovery outlines. |
-| General | ShowTooltips | true | Show the recipe panel while hovering an outlined item. |
+| General | ShowTooltips | true | Append cooking-guide rows to the game's own item tooltip. |
 | General | ShowMissingOnHover | true | Also preview an undiscovered recipe and its missing ingredients when hovering an ingredient that is not outlined. |
 
 ## Discovery findings
@@ -74,9 +75,10 @@ These were verified against the installed game and the game assemblies:
   which is set by `PlayerStash.Enter` and cleared on exit.
 - **UI**: `ItemGrid` exposes `GridSlot.visual` rect transforms, so the mod can
   draw one inset rectangle around an item's whole footprint without touching
-  item sprites. The
-  recipe panel is a canvas child with an override sorting order, similar to
-  how the game parents its own item description to `UIManager.Canvas`.
+  item sprites. The cooking guide is appended through the game's own
+  `ItemDescription` description-text pool, so it uses the native tooltip
+  layout, height calculation, and hide/clear lifecycle instead of a second
+  overlapping window.
 - **Runtime smoke test**: with a copied save loaded in the Church, the mod
   reported 19 outlined ingredient types across 33 undiscovered recipes using
   14 item sources, created 11 item borders, and produced an `Omelette` tooltip
