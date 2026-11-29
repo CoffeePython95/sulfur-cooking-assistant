@@ -303,7 +303,8 @@ internal static class RecipeEvaluator
     internal static DiscoveryResult Evaluate(
         RecipeCatalog catalog,
         List<ItemSource> sources,
-        List<ItemSource> baseHintSources = null)
+        List<ItemSource> baseHintSources = null,
+        string preferredActiveRecipeName = null)
     {
         DiscoveryResult result = new DiscoveryResult
         {
@@ -355,7 +356,8 @@ internal static class RecipeEvaluator
         if (staged != null)
         {
             result.HasStagedIngredients = true;
-            RecipeInfo active = FindActiveRecipe(catalog, result, staged);
+            RecipeInfo active = FindActiveRecipe(
+                catalog, result, staged, preferredActiveRecipeName);
             result.OutlinedItemIds.Clear();
             result.BestRecipeByItem.Clear();
 
@@ -450,8 +452,26 @@ internal static class RecipeEvaluator
     private static RecipeInfo FindActiveRecipe(
         RecipeCatalog catalog,
         DiscoveryResult result,
-        ItemSource staged)
+        ItemSource staged,
+        string preferredRecipeName)
     {
+        // Keep the recipe the player was already working on as long as the
+        // current pot contents are still valid for it. Otherwise adding the
+        // next compatible ingredient could make the recommendation jump to a
+        // different recipe.
+        if (!string.IsNullOrEmpty(preferredRecipeName))
+        {
+            foreach (RecipeInfo recipe in catalog.Undiscovered)
+            {
+                if (string.Equals(recipe.Recipe.name, preferredRecipeName,
+                        StringComparison.Ordinal) &&
+                    MatchesStaged(recipe, staged))
+                {
+                    return recipe;
+                }
+            }
+        }
+
         RecipeInfo best = null;
         RecipeAvailability bestAvailability = null;
         foreach (RecipeInfo recipe in catalog.Undiscovered)

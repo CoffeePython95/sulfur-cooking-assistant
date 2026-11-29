@@ -15,6 +15,8 @@ where the missing ingredients are stored.
   count as staged, matching the game's own recipe check.
   Once ingredients are in the pot, outlines are narrowed to the unknown recipe
   those staged parts belong to; unrelated recipe outlines are hidden.
+  That recommended recipe stays selected while you add compatible parts, and
+  only changes if the new pot contents no longer fit it.
 - While a shopkeeper menu is open, including mission vendors, the shopkeeper's
   stock is used as a vendor source for possible recipes.
 - Outlines qualifying ingredient stacks in high-contrast cyan on the

@@ -17,6 +17,7 @@ internal sealed class CookingAssistantController : MonoBehaviour
 
     private DiscoveryResult evaluation;
     private InventoryItem lastHovered;
+    private string preferredActiveRecipeName;
     private bool dirty = true;
     private bool wasOpen;
     private bool subscribed;
@@ -172,7 +173,17 @@ internal sealed class CookingAssistantController : MonoBehaviour
         {
             baseHints = RecipeContext.BuildBaseHintSources();
         }
-        evaluation = RecipeEvaluator.Evaluate(catalog, sources, baseHints);
+        evaluation = RecipeEvaluator.Evaluate(
+            catalog, sources, baseHints, preferredActiveRecipeName);
+
+        if (evaluation.HasStagedIngredients && evaluation.ActiveRecipe != null)
+        {
+            preferredActiveRecipeName = evaluation.ActiveRecipe.Recipe.name;
+        }
+        else
+        {
+            preferredActiveRecipeName = null;
+        }
 
         ItemGrid stashGrid = GetOpenStashGrid(ui);
         ItemGrid cookingGrid = GetCookingGrid(ui);
@@ -298,6 +309,7 @@ internal sealed class CookingAssistantController : MonoBehaviour
         dirty = true;
         wasOpen = false;
         catalog.Reset();
+        preferredActiveRecipeName = null;
         ClearAll();
     }
 }
