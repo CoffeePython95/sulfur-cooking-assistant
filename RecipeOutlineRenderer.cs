@@ -17,6 +17,7 @@ internal sealed class RecipeOutlineRenderer
     // Deliberately not yellow/gold: the vanilla inventory grid is already gold.
     internal static readonly Color AvailableColor = new Color(0.08f, 0.88f, 1f, 1f);
     internal static readonly Color HoverColor = new Color(1f, 0.18f, 0.74f, 1f);
+    internal static readonly Color DimmedColor = new Color(0.08f, 0.88f, 1f, 0.32f);
 
     private const float Inset = 2f;
     private const float Thickness = 2.5f;
@@ -82,8 +83,14 @@ internal sealed class RecipeOutlineRenderer
     {
         foreach (ItemOutline outline in outlines)
         {
-            bool partOfRecipe = recipe != null && recipe.ItemIds.Contains(outline.ItemId);
-            outline.SetColor(partOfRecipe ? HoverColor : AvailableColor);
+            if (recipe == null)
+            {
+                outline.SetColor(AvailableColor);
+                continue;
+            }
+
+            bool partOfRecipe = recipe.ItemIds.Contains(outline.ItemId);
+            outline.SetColor(partOfRecipe ? HoverColor : DimmedColor);
         }
     }
 

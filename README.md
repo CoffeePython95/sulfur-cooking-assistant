@@ -20,8 +20,8 @@ where the missing ingredients are stored.
 - Outlines qualifying ingredient stacks in high-contrast cyan on the
   inventory grid.
 - Hovering an outlined item turns that item and every other item in the same
-  recipe hot magenta, and appends a cooking guide to the game's existing item
-  tooltip with:
+  recipe hot magenta, dims outlines for unrelated recipes, and appends a
+  cooking guide to the game's existing item tooltip with:
   - the product and output quantity,
   - every ingredient and required quantity,
   - whether the complete set is in the inventory,
