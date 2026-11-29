@@ -44,3 +44,12 @@ internal static class StashExitedPatch
         CookingAssistantController.Instance?.MarkDirty();
     }
 }
+
+[HarmonyPatch(typeof(GameManager), nameof(GameManager.UpdateActiveQuests))]
+internal static class ActiveQuestsChangedPatch
+{
+    private static void Postfix()
+    {
+        CookingAssistantController.Instance?.MarkDirty();
+    }
+}

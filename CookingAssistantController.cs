@@ -175,7 +175,7 @@ internal sealed class CookingAssistantController : MonoBehaviour
         }
         evaluation = RecipeEvaluator.Evaluate(
             catalog, sources, baseHints, preferredActiveRecipeName);
-        evaluation.QuestItemIds = BuildQuestItemIds(ui);
+        evaluation.QuestItemIds = BuildQuestItemIds();
 
         if (evaluation.HasStagedIngredients && evaluation.ActiveRecipe != null)
         {
@@ -300,52 +300,39 @@ internal sealed class CookingAssistantController : MonoBehaviour
         return null;
     }
 
-    private static HashSet<ItemId> BuildQuestItemIds(UIManager ui)
+    private static HashSet<ItemId> BuildQuestItemIds()
     {
         HashSet<ItemId> questItems = new HashSet<ItemId>();
-        GameManager game = GameManager.Instance;
-        if (game == null || ui == null || ui.InventoryUI == null)
+        SulfurSaveState save = SulfurSaveState.active;
+        if (save == null || save.QUESTGIVER_CURRENT_QUEST == null)
         {
             return questItems;
         }
 
-        CollectQuestItems(game, ui.PlayerBackpackGrid, questItems);
-        CollectQuestItems(game, GetOpenStashGrid(ui), questItems);
-        CollectQuestItems(game, GetCookingGrid(ui), questItems);
-        return questItems;
-    }
-
-    private static void CollectQuestItems(
-        GameManager game,
-        ItemGrid grid,
-        HashSet<ItemId> questItems)
-    {
-        if (grid == null)
+        foreach (KeyValuePair<string, SerializableList<QuestRequirement>> pair in
+                 save.QUESTGIVER_CURRENT_QUEST)
         {
-            return;
-        }
-
-        foreach (InventoryItem item in grid.AllItemsInGridOnly())
-        {
-            if (item == null || item.itemDefinition == null ||
-                !item.itemDefinition.id.IsValid ||
-                questItems.Contains(item.itemDefinition.id))
+            if (save.QUESTGIVER_CURRENT_QUEST_HELPED != null &&
+                save.QUESTGIVER_CURRENT_QUEST_HELPED.Contains(pair.Key))
             {
                 continue;
             }
 
-            try
+            if (pair.Value == null || pair.Value.list == null)
             {
-                if (game.GetQuestInfoOnItem(item.itemDefinition.id) != null)
+                continue;
+            }
+
+            foreach (QuestRequirement requirement in pair.Value.list)
+            {
+                if (requirement != null && requirement.ItemId.IsValid)
                 {
-                    questItems.Add(item.itemDefinition.id);
+                    questItems.Add(requirement.ItemId);
                 }
             }
-            catch (System.Exception ex)
-            {
-                Plugin.Log.LogDebug("Could not read quest interest for item: " + ex.Message);
-            }
         }
+
+        return questItems;
     }
 
     private void ClearAll()
