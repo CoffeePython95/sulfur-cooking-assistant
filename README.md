@@ -11,6 +11,8 @@ where the missing ingredients are stored.
   unlocked.
 - Reads the player inventory plus base storage (in the Church hub) or the
   currently open storage container (on a mission).
+- While a cooking station is open, ingredients placed in its pot/stove grid
+  count as staged, matching the game's own `CanCraft(fromBagSpace: true)` check.
 - Outlines qualifying ingredient stacks in high-contrast cyan on the
   inventory grid.
 - Hovering an outlined item turns that item and every other item in the same
@@ -94,6 +96,9 @@ These were verified against the installed game and the game assemblies:
 - Closed base stashes contribute ingredients to recipe completion and tooltip
   container names, but their items are not outlined because their grid is not
   visible.
+- Items staged in an open cooking station are counted for recipe recognition
+  and appear in the cooking guide as `In cooking station`, but the pot/stove
+  grid itself is not outlined.
 
 ## Notes
 

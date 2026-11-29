@@ -23,13 +23,15 @@ internal sealed class IngredientAvailability
     internal string Name;
     internal int Required;
     internal int InInventory;
+    internal int InCookingStation;
+    internal string CookingStationName;
     internal readonly Dictionary<string, int> InContainers = new Dictionary<string, int>();
 
     internal int Total
     {
         get
         {
-            int total = InInventory;
+            int total = InInventory + InCookingStation;
             foreach (int amount in InContainers.Values)
             {
                 total += amount;
@@ -55,6 +57,7 @@ internal sealed class ItemSource
 {
     internal string Name;
     internal bool IsInventory;
+    internal bool IsStaged;
     internal ItemGrid Grid;
     internal readonly Dictionary<ItemId, int> Counts = new Dictionary<ItemId, int>();
 
@@ -482,6 +485,14 @@ internal static class RecipeEvaluator
                 {
                     inInventory += count;
                 }
+                else if (source.IsStaged)
+                {
+                    ingredient.InCookingStation += count;
+                    if (string.IsNullOrEmpty(ingredient.CookingStationName))
+                    {
+                        ingredient.CookingStationName = source.Name;
+                    }
+                }
                 else
                 {
                     string name = source.Name;
@@ -582,6 +593,26 @@ internal static class RecipeContext
             };
             AddGridCounts(source, inventory, includePaperdoll: true);
             sources.Add(source);
+        }
+
+        // When the cooking station UI is open, ingredients placed in the pot
+        // or stove live in the service grid instead of the backpack. Count
+        // them as staged, matching the game's own CanCraft(fromBagSpace: true)
+        // check.
+        ItemGrid serviceGrid = ui.InventoryUI.ServiceStationGrid;
+        if (serviceGrid != null &&
+            serviceGrid != inventory &&
+            ui.InventoryUI.InCraftingUI)
+        {
+            ItemSource staged = new ItemSource
+            {
+                Name = "Cooking Station",
+                IsInventory = false,
+                IsStaged = true,
+                Grid = serviceGrid
+            };
+            AddGridCounts(staged, serviceGrid, includePaperdoll: false);
+            sources.Add(staged);
         }
 
         bool inBase = game != null && game.IsPlayerAtChurch;
