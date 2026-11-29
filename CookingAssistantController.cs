@@ -170,7 +170,8 @@ internal sealed class CookingAssistantController : MonoBehaviour
         evaluation = RecipeEvaluator.Evaluate(catalog, sources);
 
         ItemGrid stashGrid = GetOpenStashGrid(ui);
-        outlines.Rebuild(evaluation, ui.PlayerBackpackGrid, stashGrid);
+        ItemGrid cookingGrid = GetCookingGrid(ui);
+        outlines.Rebuild(evaluation, ui.PlayerBackpackGrid, stashGrid, cookingGrid);
     }
 
     private void UpdateHover(UIManager ui)
@@ -181,7 +182,9 @@ internal sealed class CookingAssistantController : MonoBehaviour
         {
             ItemGrid containing = hovered.ContainingGrid;
             bool visible = containing != null && containing.gameObject.activeInHierarchy &&
-                (containing == ui.PlayerBackpackGrid || containing == GetOpenStashGrid(ui));
+                (containing == ui.PlayerBackpackGrid ||
+                 containing == GetOpenStashGrid(ui) ||
+                 containing == GetCookingGrid(ui));
             outlined = visible && evaluation.OutlinedItemIds.Contains(hovered.itemDefinition.id);
         }
 
@@ -244,6 +247,17 @@ internal sealed class CookingAssistantController : MonoBehaviour
             ui.InventoryUI.CurrentServiceStation is PlayerStash stash)
         {
             return stash.Grid;
+        }
+
+        return null;
+    }
+
+    private static ItemGrid GetCookingGrid(UIManager ui)
+    {
+        if (ui != null && ui.InventoryUI != null &&
+            ui.InventoryUI.InCraftingUI)
+        {
+            return ui.InventoryUI.ServiceStationGrid;
         }
 
         return null;

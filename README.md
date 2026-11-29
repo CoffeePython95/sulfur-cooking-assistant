@@ -13,6 +13,8 @@ where the missing ingredients are stored.
   currently open storage container (on a mission).
 - While a cooking station is open, ingredients placed in its pot/stove grid
   count as staged, matching the game's own `CanCraft(fromBagSpace: true)` check.
+  Once ingredients are in the pot, outlines are narrowed to the unknown recipe
+  those staged parts belong to; unrelated recipe outlines are hidden.
 - While a shopkeeper menu is open, including mission vendors, the shopkeeper's
   stock is used as a vendor source for possible recipes.
 - Outlines qualifying ingredient stacks in high-contrast cyan on the
@@ -98,9 +100,10 @@ These were verified against the installed game and the game assemblies:
 - Closed base stashes contribute ingredients to recipe completion and tooltip
   container names, but their items are not outlined because their grid is not
   visible.
-- Items staged in an open cooking station are counted for recipe recognition
-  and appear in the cooking guide as `In cooking station`, but the pot/stove
-  grid itself is not outlined.
+- Items staged in an open cooking station are counted for recipe recognition,
+  appear in the cooking guide as `In cooking station`, and are outlined with
+  the rest of the focused recipe when they are part of that undiscovered
+  recipe.
 - Items in an open shopkeeper's stock are not owned; they appear separately as
   `Available at Shop (Name)`. Only the shop grid currently being viewed is used.
 

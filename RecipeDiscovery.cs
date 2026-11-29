@@ -91,6 +91,9 @@ internal sealed class DiscoveryResult
     internal Dictionary<RecipeInfo, RecipeAvailability> Availability =
         new Dictionary<RecipeInfo, RecipeAvailability>();
     internal List<ItemSource> Sources = new List<ItemSource>();
+    internal RecipeInfo ActiveRecipe;
+    internal RecipeAvailability ActiveAvailability;
+    internal bool HasStagedIngredients;
 }
 
 /// <summary>
@@ -346,7 +349,92 @@ internal static class RecipeEvaluator
             }
         }
 
+        // Ingredients already placed in the pot/stove tell us which unknown
+        // recipe the player is currently assembling. In that mode only that
+        // recipe's compatible items are outlined.
+        ItemSource staged = null;
+        foreach (ItemSource source in sources)
+        {
+            if (source.IsStaged && source.Counts.Count > 0)
+            {
+                staged = source;
+                break;
+            }
+        }
+
+        if (staged != null)
+        {
+            result.HasStagedIngredients = true;
+            RecipeInfo active = FindActiveRecipe(catalog, result, staged);
+            result.OutlinedItemIds.Clear();
+            result.BestRecipeByItem.Clear();
+
+            if (active != null)
+            {
+                result.ActiveRecipe = active;
+                result.ActiveAvailability = GetAvailability(result, active);
+                foreach (ItemId itemId in active.ItemIds)
+                {
+                    result.OutlinedItemIds.Add(itemId);
+                    result.BestRecipeByItem[itemId] = active;
+                }
+            }
+        }
+
         return result;
+    }
+
+    private static RecipeInfo FindActiveRecipe(
+        RecipeCatalog catalog,
+        DiscoveryResult result,
+        ItemSource staged)
+    {
+        RecipeInfo best = null;
+        RecipeAvailability bestAvailability = null;
+        foreach (RecipeInfo recipe in catalog.Undiscovered)
+        {
+            if (!MatchesStaged(recipe, staged))
+            {
+                continue;
+            }
+
+            RecipeAvailability availability = GetAvailability(result, recipe);
+            if (best == null || IsBetterForMissing(availability, recipe,
+                    bestAvailability, best))
+            {
+                best = recipe;
+                bestAvailability = availability;
+            }
+        }
+
+        return best;
+    }
+
+    private static bool MatchesStaged(RecipeInfo recipe, ItemSource staged)
+    {
+        foreach (KeyValuePair<ItemId, int> pair in staged.Counts)
+        {
+            bool found = false;
+            foreach (IngredientDefinition requirement in recipe.Required)
+            {
+                if (requirement.item == pair.Key)
+                {
+                    if (pair.Value > Mathf.Max(1, requirement.quantity))
+                    {
+                        return false;
+                    }
+                    found = true;
+                    break;
+                }
+            }
+
+            if (!found)
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /// <summary>
@@ -368,6 +456,20 @@ internal static class RecipeEvaluator
         if (result == null || !itemId.IsValid)
         {
             return false;
+        }
+
+        if (result.HasStagedIngredients)
+        {
+            if (result.ActiveRecipe == null ||
+                !result.ActiveRecipe.ItemIds.Contains(itemId))
+            {
+                return false;
+            }
+
+            recipe = result.ActiveRecipe;
+            availability = result.ActiveAvailability ??
+                GetAvailability(result, result.ActiveRecipe);
+            return true;
         }
 
         if (result.BestRecipeByItem.TryGetValue(itemId, out RecipeInfo completeRecipe) &&

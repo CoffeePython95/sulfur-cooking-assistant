@@ -55,7 +55,11 @@ internal sealed class RecipeOutlineRenderer
     private readonly Dictionary<ItemGrid, GameObject> roots =
         new Dictionary<ItemGrid, GameObject>();
 
-    internal void Rebuild(DiscoveryResult result, ItemGrid inventoryGrid, ItemGrid stashGrid)
+    internal void Rebuild(
+        DiscoveryResult result,
+        ItemGrid inventoryGrid,
+        ItemGrid stashGrid,
+        ItemGrid cookingGrid)
     {
         Clear();
         if (result == null || result.OutlinedItemIds.Count == 0)
@@ -67,6 +71,10 @@ internal sealed class RecipeOutlineRenderer
         if (stashGrid != null && stashGrid != inventoryGrid)
         {
             DrawGrid(result, stashGrid);
+        }
+        if (cookingGrid != null && cookingGrid != inventoryGrid && cookingGrid != stashGrid)
+        {
+            DrawGrid(result, cookingGrid);
         }
     }
 
