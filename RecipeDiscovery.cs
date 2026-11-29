@@ -106,6 +106,7 @@ internal sealed class DiscoveryResult
         new Dictionary<ItemId, RecipeInfo>();
     internal Dictionary<RecipeInfo, RecipeAvailability> HintAvailability =
         new Dictionary<RecipeInfo, RecipeAvailability>();
+    internal HashSet<ItemId> QuestItemIds = new HashSet<ItemId>();
 }
 
 /// <summary>

@@ -19,6 +19,7 @@ internal sealed class RecipeOutlineRenderer
     internal static readonly Color HoverColor = new Color(1f, 0.18f, 0.74f, 1f);
     internal static readonly Color DimmedColor = new Color(0.08f, 0.88f, 1f, 0.32f);
     internal static readonly Color HintColor = new Color(0.08f, 0.88f, 1f, 0.42f);
+    internal static readonly Color QuestColor = new Color(0.66f, 1f, 0.16f, 1f);
 
     private const float Inset = 2f;
     private const float Thickness = 2.5f;
@@ -28,13 +29,20 @@ internal sealed class RecipeOutlineRenderer
         internal readonly GameObject Root;
         internal readonly ItemId ItemId;
         internal readonly bool IsHint;
+        internal readonly bool IsQuest;
         private readonly Image[] strips;
 
-        internal ItemOutline(GameObject root, ItemId itemId, bool isHint, Image[] strips)
+        internal ItemOutline(
+            GameObject root,
+            ItemId itemId,
+            bool isHint,
+            bool isQuest,
+            Image[] strips)
         {
             Root = root;
             ItemId = itemId;
             IsHint = isHint;
+            IsQuest = isQuest;
             this.strips = strips;
         }
 
@@ -67,7 +75,9 @@ internal sealed class RecipeOutlineRenderer
     {
         Clear();
         if (result == null ||
-            (result.OutlinedItemIds.Count == 0 && result.HintItemIds.Count == 0))
+            (result.OutlinedItemIds.Count == 0 &&
+             result.HintItemIds.Count == 0 &&
+             result.QuestItemIds.Count == 0))
         {
             return;
         }
@@ -87,6 +97,14 @@ internal sealed class RecipeOutlineRenderer
     {
         foreach (ItemOutline outline in outlines)
         {
+            // Quest items keep their own priority colour regardless of the
+            // cooking recipe being hovered.
+            if (outline.IsQuest)
+            {
+                outline.SetColor(QuestColor);
+                continue;
+            }
+
             if (recipe == null)
             {
                 outline.SetColor(outline.IsHint ? HintColor : AvailableColor);
@@ -162,11 +180,12 @@ internal sealed class RecipeOutlineRenderer
             }
 
             ItemId itemId = item.itemDefinition.id;
-            bool bright = result.OutlinedItemIds.Contains(itemId);
-            bool hint = !bright && result.HintItemIds.Contains(itemId);
-            if (bright || hint)
+            bool quest = result.QuestItemIds.Contains(itemId);
+            bool bright = !quest && result.OutlinedItemIds.Contains(itemId);
+            bool hint = !quest && !bright && result.HintItemIds.Contains(itemId);
+            if (quest || bright || hint)
             {
-                AddItemOutline(root.transform, grid, item, hint);
+                AddItemOutline(root.transform, grid, item, hint, quest);
             }
         }
 
@@ -197,7 +216,8 @@ internal sealed class RecipeOutlineRenderer
         Transform parent,
         ItemGrid grid,
         InventoryItem item,
-        bool isHint)
+        bool isHint,
+        bool isQuest)
     {
         Vector2Int origin = item.gridPosition;
         Vector2Int size = item.InventorySize;
@@ -278,7 +298,7 @@ internal sealed class RecipeOutlineRenderer
         outline.anchoredPosition = new Vector2(min.x + Inset, min.y + Inset);
         outline.sizeDelta = new Vector2(width - Inset * 2f, height - Inset * 2f);
 
-        Color color = isHint ? HintColor : AvailableColor;
+        Color color = isQuest ? QuestColor : isHint ? HintColor : AvailableColor;
         Image top = AddStrip(outline, "Top",
             new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, 1f),
             Vector2.zero, new Vector2(0f, Thickness), color);
@@ -292,8 +312,8 @@ internal sealed class RecipeOutlineRenderer
             new Vector2(1f, 0f), new Vector2(1f, 1f), new Vector2(1f, 0f),
             Vector2.zero, new Vector2(Thickness, 0f), color);
 
-        outlines.Add(new ItemOutline(outlineObject, item.itemDefinition.id, isHint,
-            new[] { top, bottom, left, right }));
+        outlines.Add(new ItemOutline(outlineObject, item.itemDefinition.id,
+            isHint, isQuest, new[] { top, bottom, left, right }));
     }
 
     private static Image AddStrip(
