@@ -28,6 +28,8 @@ internal sealed class IngredientAvailability
     internal string CookingStationName;
     internal int InVendor;
     internal string VendorName;
+    internal readonly Dictionary<string, int> InBaseContainers =
+        new Dictionary<string, int>();
     internal readonly Dictionary<string, int> InContainers = new Dictionary<string, int>();
 
     internal int Total
@@ -35,6 +37,10 @@ internal sealed class IngredientAvailability
         get
         {
             int total = InInventory + InCookingStation + InVendor;
+            foreach (int amount in InBaseContainers.Values)
+            {
+                total += amount;
+            }
             foreach (int amount in InContainers.Values)
             {
                 total += amount;
@@ -62,6 +68,7 @@ internal sealed class ItemSource
     internal bool IsInventory;
     internal bool IsStaged;
     internal bool IsVendor;
+    internal bool IsBase;
     internal ItemGrid Grid;
     internal readonly Dictionary<ItemId, int> Counts = new Dictionary<ItemId, int>();
 
@@ -94,6 +101,11 @@ internal sealed class DiscoveryResult
     internal RecipeInfo ActiveRecipe;
     internal RecipeAvailability ActiveAvailability;
     internal bool HasStagedIngredients;
+    internal HashSet<ItemId> HintItemIds = new HashSet<ItemId>();
+    internal Dictionary<ItemId, RecipeInfo> HintRecipeByItem =
+        new Dictionary<ItemId, RecipeInfo>();
+    internal Dictionary<RecipeInfo, RecipeAvailability> HintAvailability =
+        new Dictionary<RecipeInfo, RecipeAvailability>();
 }
 
 /// <summary>
@@ -288,7 +300,10 @@ internal sealed class RecipeCatalog
 
 internal static class RecipeEvaluator
 {
-    internal static DiscoveryResult Evaluate(RecipeCatalog catalog, List<ItemSource> sources)
+    internal static DiscoveryResult Evaluate(
+        RecipeCatalog catalog,
+        List<ItemSource> sources,
+        List<ItemSource> baseHintSources = null)
     {
         DiscoveryResult result = new DiscoveryResult
         {
@@ -300,36 +315,11 @@ internal static class RecipeEvaluator
             return result;
         }
 
-        Dictionary<ItemId, int> totals = new Dictionary<ItemId, int>();
-        foreach (ItemSource source in sources)
-        {
-            foreach (KeyValuePair<ItemId, int> pair in source.Counts)
-            {
-                if (totals.TryGetValue(pair.Key, out int current))
-                {
-                    totals[pair.Key] = current + pair.Value;
-                }
-                else
-                {
-                    totals[pair.Key] = pair.Value;
-                }
-            }
-        }
+        Dictionary<ItemId, int> totals = BuildTotals(sources);
 
         foreach (RecipeInfo recipe in catalog.Undiscovered)
         {
-            bool complete = true;
-            foreach (IngredientDefinition requirement in recipe.Required)
-            {
-                if (!totals.TryGetValue(requirement.item, out int owned) ||
-                    owned < requirement.quantity)
-                {
-                    complete = false;
-                    break;
-                }
-            }
-
-            if (!complete)
+            if (!IsComplete(recipe, totals))
             {
                 continue;
             }
@@ -381,7 +371,80 @@ internal static class RecipeEvaluator
             }
         }
 
+        // While away from the base, show a dim hint for ingredients that would
+        // complete an unknown recipe if the player returned to their base
+        // storage. These are not currently available, so they must not use the
+        // normal bright outline.
+        if (!result.HasStagedIngredients &&
+            baseHintSources != null && baseHintSources.Count > 0)
+        {
+            List<ItemSource> combined = new List<ItemSource>(sources);
+            combined.AddRange(baseHintSources);
+            Dictionary<ItemId, int> combinedTotals = BuildTotals(combined);
+            HashSet<RecipeInfo> currentComplete = new HashSet<RecipeInfo>(result.Qualifying);
+
+            foreach (RecipeInfo recipe in catalog.Undiscovered)
+            {
+                if (currentComplete.Contains(recipe) ||
+                    !IsComplete(recipe, combinedTotals))
+                {
+                    continue;
+                }
+
+                RecipeAvailability availability = BuildAvailability(recipe, combined);
+                result.HintAvailability[recipe] = availability;
+                foreach (ItemId itemId in recipe.ItemIds)
+                {
+                    if (result.OutlinedItemIds.Contains(itemId))
+                    {
+                        continue;
+                    }
+
+                    result.HintItemIds.Add(itemId);
+                    if (!result.HintRecipeByItem.TryGetValue(itemId, out RecipeInfo current) ||
+                        IsBetterForMissing(availability, recipe,
+                            result.HintAvailability[current], current))
+                    {
+                        result.HintRecipeByItem[itemId] = recipe;
+                    }
+                }
+            }
+        }
+
         return result;
+    }
+
+    private static Dictionary<ItemId, int> BuildTotals(List<ItemSource> sources)
+    {
+        Dictionary<ItemId, int> totals = new Dictionary<ItemId, int>();
+        foreach (ItemSource source in sources)
+        {
+            foreach (KeyValuePair<ItemId, int> pair in source.Counts)
+            {
+                if (totals.TryGetValue(pair.Key, out int current))
+                {
+                    totals[pair.Key] = current + pair.Value;
+                }
+                else
+                {
+                    totals[pair.Key] = pair.Value;
+                }
+            }
+        }
+        return totals;
+    }
+
+    private static bool IsComplete(RecipeInfo recipe, Dictionary<ItemId, int> totals)
+    {
+        foreach (IngredientDefinition requirement in recipe.Required)
+        {
+            if (!totals.TryGetValue(requirement.item, out int owned) ||
+                owned < requirement.quantity)
+            {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static RecipeInfo FindActiveRecipe(
@@ -607,6 +670,18 @@ internal static class RecipeEvaluator
                         ingredient.VendorName = source.Name;
                     }
                 }
+                else if (source.IsBase)
+                {
+                    string name = source.Name;
+                    if (ingredient.InBaseContainers.TryGetValue(name, out int current))
+                    {
+                        ingredient.InBaseContainers[name] = current + count;
+                    }
+                    else
+                    {
+                        ingredient.InBaseContainers[name] = count;
+                    }
+                }
                 else
                 {
                     string name = source.Name;
@@ -756,6 +831,51 @@ internal static class RecipeContext
         else
         {
             AddCurrentMissionStash(sources, ui);
+        }
+
+        return sources;
+    }
+
+    /// <summary>
+    /// Snapshot of base storage for dim hints while the player is away.
+    /// Only save-side stash data is used; the current mission scene must not be
+    /// mistaken for the base.
+    /// </summary>
+    internal static List<ItemSource> BuildBaseHintSources()
+    {
+        List<ItemSource> sources = new List<ItemSource>();
+        if (SulfurSaveState.active == null || SulfurSaveState.active.STASH == null)
+        {
+            return sources;
+        }
+
+        foreach (KeyValuePair<string, SerializableList<InventoryData>> pair in
+                 SulfurSaveState.active.STASH)
+        {
+            if (pair.Value == null)
+            {
+                continue;
+            }
+
+            string identifier = ParseStashIdentifier(pair.Key);
+            ItemSource source = new ItemSource
+            {
+                Name = ContainerLabel(identifier, null),
+                IsBase = true
+            };
+
+            foreach (InventoryData data in pair.Value.list)
+            {
+                if (data != null && data.id.IsValid)
+                {
+                    source.Add(data.id, 1);
+                }
+            }
+
+            if (source.Counts.Count > 0)
+            {
+                sources.Add(source);
+            }
         }
 
         return sources;

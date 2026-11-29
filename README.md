@@ -19,6 +19,9 @@ where the missing ingredients are stored.
   stock is used as a vendor source for possible recipes.
 - Outlines qualifying ingredient stacks in high-contrast cyan on the
   inventory grid.
+- Away from the base, shows a dim cyan outline for items that would complete
+  an unknown recipe using ingredients stored in base storage. The guide labels
+  those ingredients as `In base`.
 - Hovering an outlined item turns that item and every other item in the same
   recipe hot magenta, dims outlines for unrelated recipes, and appends a
   cooking guide to the game's existing item tooltip with:

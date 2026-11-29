@@ -18,6 +18,7 @@ internal sealed class RecipeOutlineRenderer
     internal static readonly Color AvailableColor = new Color(0.08f, 0.88f, 1f, 1f);
     internal static readonly Color HoverColor = new Color(1f, 0.18f, 0.74f, 1f);
     internal static readonly Color DimmedColor = new Color(0.08f, 0.88f, 1f, 0.32f);
+    internal static readonly Color HintColor = new Color(0.08f, 0.88f, 1f, 0.42f);
 
     private const float Inset = 2f;
     private const float Thickness = 2.5f;
@@ -26,12 +27,14 @@ internal sealed class RecipeOutlineRenderer
     {
         internal readonly GameObject Root;
         internal readonly ItemId ItemId;
+        internal readonly bool IsHint;
         private readonly Image[] strips;
 
-        internal ItemOutline(GameObject root, ItemId itemId, Image[] strips)
+        internal ItemOutline(GameObject root, ItemId itemId, bool isHint, Image[] strips)
         {
             Root = root;
             ItemId = itemId;
+            IsHint = isHint;
             this.strips = strips;
         }
 
@@ -63,7 +66,8 @@ internal sealed class RecipeOutlineRenderer
         ItemGrid cookingGrid)
     {
         Clear();
-        if (result == null || result.OutlinedItemIds.Count == 0)
+        if (result == null ||
+            (result.OutlinedItemIds.Count == 0 && result.HintItemIds.Count == 0))
         {
             return;
         }
@@ -85,12 +89,18 @@ internal sealed class RecipeOutlineRenderer
         {
             if (recipe == null)
             {
-                outline.SetColor(AvailableColor);
+                outline.SetColor(outline.IsHint ? HintColor : AvailableColor);
                 continue;
             }
 
-            bool partOfRecipe = recipe.ItemIds.Contains(outline.ItemId);
-            outline.SetColor(partOfRecipe ? HoverColor : DimmedColor);
+            if (recipe.ItemIds.Contains(outline.ItemId))
+            {
+                outline.SetColor(HoverColor);
+            }
+            else
+            {
+                outline.SetColor(outline.IsHint ? HintColor : DimmedColor);
+            }
         }
     }
 
@@ -146,13 +156,18 @@ internal sealed class RecipeOutlineRenderer
 
         foreach (InventoryItem item in grid.AllItemsInGridOnly())
         {
-            if (item == null || item.itemDefinition == null ||
-                !result.OutlinedItemIds.Contains(item.itemDefinition.id))
+            if (item == null || item.itemDefinition == null)
             {
                 continue;
             }
 
-            AddItemOutline(root.transform, grid, item);
+            ItemId itemId = item.itemDefinition.id;
+            bool bright = result.OutlinedItemIds.Contains(itemId);
+            bool hint = !bright && result.HintItemIds.Contains(itemId);
+            if (bright || hint)
+            {
+                AddItemOutline(root.transform, grid, item, hint);
+            }
         }
 
         root.transform.SetAsLastSibling();
@@ -178,7 +193,11 @@ internal sealed class RecipeOutlineRenderer
         return root;
     }
 
-    private void AddItemOutline(Transform parent, ItemGrid grid, InventoryItem item)
+    private void AddItemOutline(
+        Transform parent,
+        ItemGrid grid,
+        InventoryItem item,
+        bool isHint)
     {
         Vector2Int origin = item.gridPosition;
         Vector2Int size = item.InventorySize;
@@ -259,20 +278,21 @@ internal sealed class RecipeOutlineRenderer
         outline.anchoredPosition = new Vector2(min.x + Inset, min.y + Inset);
         outline.sizeDelta = new Vector2(width - Inset * 2f, height - Inset * 2f);
 
+        Color color = isHint ? HintColor : AvailableColor;
         Image top = AddStrip(outline, "Top",
             new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, 1f),
-            Vector2.zero, new Vector2(0f, Thickness));
+            Vector2.zero, new Vector2(0f, Thickness), color);
         Image bottom = AddStrip(outline, "Bottom",
             new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0f, 0f),
-            Vector2.zero, new Vector2(0f, Thickness));
+            Vector2.zero, new Vector2(0f, Thickness), color);
         Image left = AddStrip(outline, "Left",
             new Vector2(0f, 0f), new Vector2(0f, 1f), new Vector2(0f, 0f),
-            Vector2.zero, new Vector2(Thickness, 0f));
+            Vector2.zero, new Vector2(Thickness, 0f), color);
         Image right = AddStrip(outline, "Right",
             new Vector2(1f, 0f), new Vector2(1f, 1f), new Vector2(1f, 0f),
-            Vector2.zero, new Vector2(Thickness, 0f));
+            Vector2.zero, new Vector2(Thickness, 0f), color);
 
-        outlines.Add(new ItemOutline(outlineObject, item.itemDefinition.id,
+        outlines.Add(new ItemOutline(outlineObject, item.itemDefinition.id, isHint,
             new[] { top, bottom, left, right }));
     }
 
@@ -283,7 +303,8 @@ internal sealed class RecipeOutlineRenderer
         Vector2 anchorMax,
         Vector2 pivot,
         Vector2 anchoredPosition,
-        Vector2 sizeDelta)
+        Vector2 sizeDelta,
+        Color color)
     {
         GameObject stripObject = new GameObject(name, typeof(RectTransform), typeof(Image));
         RectTransform strip = stripObject.GetComponent<RectTransform>();
@@ -295,7 +316,7 @@ internal sealed class RecipeOutlineRenderer
         strip.sizeDelta = sizeDelta;
 
         Image image = stripObject.GetComponent<Image>();
-        image.color = AvailableColor;
+        image.color = color;
         image.raycastTarget = false;
         return image;
     }

@@ -167,7 +167,12 @@ internal sealed class CookingAssistantController : MonoBehaviour
 
         GameManager game = GameManager.Instance;
         List<ItemSource> sources = RecipeContext.BuildSources(ui, game);
-        evaluation = RecipeEvaluator.Evaluate(catalog, sources);
+        List<ItemSource> baseHints = null;
+        if (game != null && !game.IsPlayerAtChurch)
+        {
+            baseHints = RecipeContext.BuildBaseHintSources();
+        }
+        evaluation = RecipeEvaluator.Evaluate(catalog, sources, baseHints);
 
         ItemGrid stashGrid = GetOpenStashGrid(ui);
         ItemGrid cookingGrid = GetCookingGrid(ui);
@@ -177,7 +182,8 @@ internal sealed class CookingAssistantController : MonoBehaviour
     private void UpdateHover(UIManager ui)
     {
         InventoryItem hovered = ui.InventoryUI.hoveredOrNavigatedInventoryItem;
-        bool outlined = false;
+        bool bright = false;
+        bool hint = false;
         if (hovered != null && hovered.itemDefinition != null)
         {
             ItemGrid containing = hovered.ContainingGrid;
@@ -185,10 +191,12 @@ internal sealed class CookingAssistantController : MonoBehaviour
                 (containing == ui.PlayerBackpackGrid ||
                  containing == GetOpenStashGrid(ui) ||
                  containing == GetCookingGrid(ui));
-            outlined = visible && evaluation.OutlinedItemIds.Contains(hovered.itemDefinition.id);
+            ItemId itemId = hovered.itemDefinition.id;
+            bright = visible && evaluation.OutlinedItemIds.Contains(itemId);
+            hint = visible && !bright && evaluation.HintItemIds.Contains(itemId);
         }
 
-        if (!outlined)
+        if (!bright && !hint)
         {
             hovered = null;
         }
@@ -205,8 +213,14 @@ internal sealed class CookingAssistantController : MonoBehaviour
             return;
         }
 
-        if (evaluation.BestRecipeByItem.TryGetValue(
-                hovered.itemDefinition.id, out RecipeInfo recipe))
+        ItemId hoveredId = hovered.itemDefinition.id;
+        if (bright &&
+            evaluation.BestRecipeByItem.TryGetValue(hoveredId, out RecipeInfo recipe))
+        {
+            outlines.ApplyHover(recipe);
+        }
+        else if (hint &&
+                 evaluation.HintRecipeByItem.TryGetValue(hoveredId, out recipe))
         {
             outlines.ApplyHover(recipe);
         }
@@ -230,6 +244,15 @@ internal sealed class CookingAssistantController : MonoBehaviour
         if (evaluation == null || catalog == null)
         {
             return false;
+        }
+
+        if (!evaluation.HasStagedIngredients &&
+            evaluation.HintRecipeByItem.TryGetValue(itemId, out RecipeInfo hintRecipe) &&
+            evaluation.HintAvailability.TryGetValue(hintRecipe, out RecipeAvailability hintAvailability))
+        {
+            recipe = hintRecipe;
+            availability = hintAvailability;
+            return true;
         }
 
         return RecipeEvaluator.TryGetBestRecipeForItem(
