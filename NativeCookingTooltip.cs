@@ -86,6 +86,13 @@ internal static class NativeCookingTooltip
                     : ingredient.CookingStationName) + " " + ingredient.InCookingStation;
             }
 
+            if (ingredient.InVendor > 0)
+            {
+                line += ", " + Safe(string.IsNullOrEmpty(ingredient.VendorName)
+                    ? "Shop"
+                    : ingredient.VendorName) + " " + ingredient.InVendor;
+            }
+
             List<string> containers = new List<string>(ingredient.InContainers.Keys);
             containers.Sort(StringComparer.OrdinalIgnoreCase);
             foreach (string container in containers)
@@ -112,6 +119,8 @@ internal static class NativeCookingTooltip
 
         List<string> missing = new List<string>();
         List<string> staged = new List<string>();
+        List<string> vendor = new List<string>();
+        string vendorName = null;
         Dictionary<string, List<string>> byContainer = new Dictionary<string, List<string>>();
         foreach (IngredientAvailability ingredient in availability.Ingredients)
         {
@@ -123,6 +132,15 @@ internal static class NativeCookingTooltip
             if (ingredient.InCookingStation > 0)
             {
                 staged.Add(Safe(ingredient.Name) + " x" + ingredient.InCookingStation);
+            }
+
+            if (ingredient.InVendor > 0)
+            {
+                vendor.Add(Safe(ingredient.Name) + " x" + ingredient.InVendor);
+                if (string.IsNullOrEmpty(vendorName))
+                {
+                    vendorName = ingredient.VendorName;
+                }
             }
 
             foreach (KeyValuePair<string, int> pair in ingredient.InContainers)
@@ -145,12 +163,23 @@ internal static class NativeCookingTooltip
 
         if (staged.Count > 0)
         {
-            string label = missing.Count > 0 || byContainer.Count > 0
+            string label = missing.Count > 0 || byContainer.Count > 0 || vendor.Count > 0
                 ? "Also in cooking station:"
                 : "In cooking station:";
             AddRow(description, addRow,
                 "<color=#8FD07A>" + label + "</color> " +
                 string.Join(", ", staged.ToArray()));
+        }
+
+        if (vendor.Count > 0)
+        {
+            string label = missing.Count > 0 || byContainer.Count > 0 || staged.Count > 0
+                ? "Also available at "
+                : "Available at ";
+            AddRow(description, addRow,
+                "<color=#7FC8FF>" + label +
+                Safe(string.IsNullOrEmpty(vendorName) ? "Shop" : vendorName) +
+                ":</color> " + string.Join(", ", vendor.ToArray()));
         }
 
         if (byContainer.Count > 0)
@@ -163,14 +192,15 @@ internal static class NativeCookingTooltip
                 parts.Add(Safe(container) + ": " + string.Join(", ", byContainer[container].ToArray()));
             }
 
-            string label = missing.Count > 0 || staged.Count > 0
+            string label = missing.Count > 0 || staged.Count > 0 || vendor.Count > 0
                 ? "Also in storage:"
                 : "All ingredients are owned, but in storage:";
             AddRow(description, addRow,
                 "<color=#E0BE55>" + label + "</color> " + string.Join("; ", parts.ToArray()));
         }
 
-        if (missing.Count == 0 && staged.Count == 0 && byContainer.Count == 0)
+        if (missing.Count == 0 && staged.Count == 0 && vendor.Count == 0 &&
+            byContainer.Count == 0)
         {
             AddRow(description, addRow,
                 "<color=#FF8A66>Some ingredients are still missing.</color>");

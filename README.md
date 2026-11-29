@@ -13,6 +13,8 @@ where the missing ingredients are stored.
   currently open storage container (on a mission).
 - While a cooking station is open, ingredients placed in its pot/stove grid
   count as staged, matching the game's own `CanCraft(fromBagSpace: true)` check.
+- While a shopkeeper menu is open, including mission vendors, the shopkeeper's
+  stock is used as a vendor source for possible recipes.
 - Outlines qualifying ingredient stacks in high-contrast cyan on the
   inventory grid.
 - Hovering an outlined item turns that item and every other item in the same
@@ -99,6 +101,8 @@ These were verified against the installed game and the game assemblies:
 - Items staged in an open cooking station are counted for recipe recognition
   and appear in the cooking guide as `In cooking station`, but the pot/stove
   grid itself is not outlined.
+- Items in an open shopkeeper's stock are not owned; they appear separately as
+  `Available at Shop (Name)`. Only the shop grid currently being viewed is used.
 
 ## Notes
 

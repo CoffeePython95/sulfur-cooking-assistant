@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using PerfectRandom.Sulfur.Core;
 using PerfectRandom.Sulfur.Core.Items;
+using PerfectRandom.Sulfur.Core.Units;
 using PerfectRandom.Sulfur.Core.UI;
 using PerfectRandom.Sulfur.Core.UI.Inventory;
 using UnityEngine;
@@ -25,13 +26,15 @@ internal sealed class IngredientAvailability
     internal int InInventory;
     internal int InCookingStation;
     internal string CookingStationName;
+    internal int InVendor;
+    internal string VendorName;
     internal readonly Dictionary<string, int> InContainers = new Dictionary<string, int>();
 
     internal int Total
     {
         get
         {
-            int total = InInventory + InCookingStation;
+            int total = InInventory + InCookingStation + InVendor;
             foreach (int amount in InContainers.Values)
             {
                 total += amount;
@@ -58,6 +61,7 @@ internal sealed class ItemSource
     internal string Name;
     internal bool IsInventory;
     internal bool IsStaged;
+    internal bool IsVendor;
     internal ItemGrid Grid;
     internal readonly Dictionary<ItemId, int> Counts = new Dictionary<ItemId, int>();
 
@@ -493,6 +497,14 @@ internal static class RecipeEvaluator
                         ingredient.CookingStationName = source.Name;
                     }
                 }
+                else if (source.IsVendor)
+                {
+                    ingredient.InVendor += count;
+                    if (string.IsNullOrEmpty(ingredient.VendorName))
+                    {
+                        ingredient.VendorName = source.Name;
+                    }
+                }
                 else
                 {
                     string name = source.Name;
@@ -613,6 +625,25 @@ internal static class RecipeContext
             };
             AddGridCounts(staged, serviceGrid, includePaperdoll: false);
             sources.Add(staged);
+        }
+
+        if (ui.InventoryUI.InShopUI && ui.InventoryUI.CurrentShopKeeper != null)
+        {
+            ItemGrid vendorGrid = ui.InventoryUI.CurrentShopKeeper.Shop != null
+                ? ui.InventoryUI.CurrentShopKeeper.Shop.Grid
+                : null;
+            if (vendorGrid != null && vendorGrid != inventory)
+            {
+                ItemSource vendor = new ItemSource
+                {
+                    Name = VendorLabel(ui.InventoryUI.CurrentShopKeeper),
+                    IsInventory = false,
+                    IsVendor = true,
+                    Grid = vendorGrid
+                };
+                AddGridCounts(vendor, vendorGrid, includePaperdoll: false);
+                sources.Add(vendor);
+            }
         }
 
         bool inBase = game != null && game.IsPlayerAtChurch;
@@ -835,6 +866,30 @@ internal static class RecipeContext
         return key.StartsWith(prefix, StringComparison.Ordinal)
             ? key.Substring(prefix.Length)
             : key;
+    }
+
+    internal static string VendorLabel(Npc npc)
+    {
+        string name = npc != null ? npc.UnitIdentifier : null;
+        if (string.IsNullOrEmpty(name) && npc != null)
+        {
+            name = npc.gameObject.name;
+        }
+        if (string.IsNullOrEmpty(name))
+        {
+            return "Shop";
+        }
+
+        name = name.Replace("Unit_Trader_", "")
+            .Replace("Unit_", "")
+            .Replace('_', ' ')
+            .Trim();
+        if (string.IsNullOrEmpty(name))
+        {
+            return "Shop";
+        }
+
+        return "Shop (" + char.ToUpperInvariant(name[0]) + name.Substring(1) + ")";
     }
 
     internal static string ContainerLabel(string identifier, PlayerStash stash)
