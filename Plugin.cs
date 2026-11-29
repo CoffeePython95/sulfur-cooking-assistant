@@ -12,7 +12,7 @@ public sealed class Plugin : BaseUnityPlugin
 {
     public const string Guid = "sulfur.cooking_assistant";
     public const string Name = "Sulfur Cooking Assistant";
-    public const string Version = "1.0.5";
+    public const string Version = "1.0.6";
 
     internal static ManualLogSource Log { get; private set; }
 
@@ -55,4 +55,5 @@ public sealed class Plugin : BaseUnityPlugin
         }
     }
 }
+
 
