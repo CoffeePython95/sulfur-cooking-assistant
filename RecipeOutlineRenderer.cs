@@ -22,6 +22,7 @@ internal sealed class RecipeOutlineRenderer
     internal static readonly Color DimmedColor = new Color(0.08f, 0.88f, 1f, 0.32f);
     internal static readonly Color HintColor = new Color(0.08f, 0.88f, 1f, 0.42f);
     internal static readonly Color QuestColor = new Color(0.34f, 0.62f, 0.18f, 1f);
+    internal static readonly Color KnownColor = new Color(0.85f, 0.85f, 0.85f, 0.32f);
 
     private const float Inset = 2f;
     private const float Thickness = 2.5f;
@@ -32,6 +33,7 @@ internal sealed class RecipeOutlineRenderer
         internal readonly ItemId ItemId;
         internal readonly bool IsHint;
         internal readonly bool IsQuest;
+        internal readonly bool IsKnown;
         private readonly Image[] strips;
 
         internal ItemOutline(
@@ -39,12 +41,14 @@ internal sealed class RecipeOutlineRenderer
             ItemId itemId,
             bool isHint,
             bool isQuest,
+            bool isKnown,
             Image[] strips)
         {
             Root = root;
             ItemId = itemId;
             IsHint = isHint;
             IsQuest = isQuest;
+            IsKnown = isKnown;
             this.strips = strips;
         }
 
@@ -81,7 +85,8 @@ internal sealed class RecipeOutlineRenderer
         if (result == null ||
             (result.OutlinedItemIds.Count == 0 &&
              result.HintItemIds.Count == 0 &&
-             result.QuestItemIds.Count == 0))
+             result.QuestItemIds.Count == 0 &&
+             result.KnownOutlineItemIds.Count == 0))
         {
             return;
         }
@@ -89,28 +94,31 @@ internal sealed class RecipeOutlineRenderer
         Dictionary<ItemId, int> limits = result.HasStagedIngredients
             ? new Dictionary<ItemId, int>(result.OutlineLimits)
             : null;
+        Dictionary<ItemId, int> knownLimits = result.HasStagedIngredients
+            ? new Dictionary<ItemId, int>(result.KnownOutlineLimits)
+            : null;
 
-        DrawGrid(result, inventoryGrid, limits);
+        DrawGrid(result, inventoryGrid, limits, knownLimits);
         if (stashGrid != null && stashGrid != inventoryGrid)
         {
-            DrawGrid(result, stashGrid, limits);
+            DrawGrid(result, stashGrid, limits, knownLimits);
         }
         if (cookingGrid != null && cookingGrid != inventoryGrid && cookingGrid != stashGrid)
         {
             // Pot items are already staged; do not consume the remaining
             // backpack/storage limit for them.
-            DrawGrid(result, cookingGrid, null);
+            DrawGrid(result, cookingGrid, null, null);
         }
         if (shopGrid != null &&
             shopGrid != inventoryGrid &&
             shopGrid != stashGrid &&
             shopGrid != cookingGrid)
         {
-            DrawGrid(result, shopGrid, null, vendorGrid: true);
+            DrawGrid(result, shopGrid, null, null, vendorGrid: true);
         }
 
-        DrawPaperdollQuickSlots(result, paperdoll, limits);
-        DrawHudQuickSlots(result, limits);
+        DrawPaperdollQuickSlots(result, paperdoll, limits, knownLimits);
+        DrawHudQuickSlots(result, limits, knownLimits);
     }
 
     internal void ApplyHover(RecipeInfo recipe)
@@ -122,6 +130,12 @@ internal sealed class RecipeOutlineRenderer
             if (outline.IsQuest)
             {
                 outline.SetColor(QuestColor);
+                continue;
+            }
+
+            if (outline.IsKnown)
+            {
+                outline.SetColor(KnownColor);
                 continue;
             }
 
@@ -182,7 +196,8 @@ internal sealed class RecipeOutlineRenderer
     private void DrawPaperdollQuickSlots(
         DiscoveryResult result,
         Paperdoll paperdoll,
-        Dictionary<ItemId, int> limits)
+        Dictionary<ItemId, int> limits,
+        Dictionary<ItemId, int> knownLimits)
     {
         if (paperdoll == null)
         {
@@ -198,13 +213,14 @@ internal sealed class RecipeOutlineRenderer
             }
 
             DrawSlotOutline(result, slot.RectTransform,
-                slot.itemInSlot.itemDefinition.id, limits);
+                slot.itemInSlot.itemDefinition.id, limits, knownLimits);
         }
     }
 
     private void DrawHudQuickSlots(
         DiscoveryResult result,
-        Dictionary<ItemId, int> limits)
+        Dictionary<ItemId, int> limits,
+        Dictionary<ItemId, int> knownLimits)
     {
         PlayerHUD hud = Object.FindAnyObjectByType<PlayerHUD>();
         GameManager game = GameManager.Instance;
@@ -214,11 +230,11 @@ internal sealed class RecipeOutlineRenderer
         }
 
         DrawHudGadget(result, hud.gadget0Icon, game.EquipmentManager,
-            InventorySlot.Gadget0, limits);
+            InventorySlot.Gadget0, limits, knownLimits);
         DrawHudGadget(result, hud.gadget1Icon, game.EquipmentManager,
-            InventorySlot.Gadget1, limits);
+            InventorySlot.Gadget1, limits, knownLimits);
         DrawHudGadget(result, hud.gadget2Icon, game.EquipmentManager,
-            InventorySlot.Gadget2, limits);
+            InventorySlot.Gadget2, limits, knownLimits);
     }
 
     private void DrawHudGadget(
@@ -226,7 +242,8 @@ internal sealed class RecipeOutlineRenderer
         Image icon,
         EquipmentManager equipment,
         InventorySlot slot,
-        Dictionary<ItemId, int> limits)
+        Dictionary<ItemId, int> limits,
+        Dictionary<ItemId, int> knownLimits)
     {
         if (icon == null || !icon.gameObject.activeInHierarchy)
         {
@@ -253,14 +270,16 @@ internal sealed class RecipeOutlineRenderer
             }
         }
 
-        DrawSlotOutline(result, target, item.itemDefinition.id, limits);
+        DrawSlotOutline(result, target, item.itemDefinition.id, limits,
+            knownLimits);
     }
 
     private void DrawSlotOutline(
         DiscoveryResult result,
         RectTransform slotRect,
         ItemId itemId,
-        Dictionary<ItemId, int> limits)
+        Dictionary<ItemId, int> limits,
+        Dictionary<ItemId, int> knownLimits)
     {
         if (slotRect == null)
         {
@@ -272,13 +291,22 @@ internal sealed class RecipeOutlineRenderer
             (!potFocus || result.OutlinedItemIds.Contains(itemId));
         bool bright = !quest && result.OutlinedItemIds.Contains(itemId);
         bool hint = !quest && !bright && result.HintItemIds.Contains(itemId);
-        if (!quest && !bright && !hint)
+        bool known = !quest && !bright && !hint &&
+            result.KnownOutlineItemIds.Contains(itemId);
+        if (!quest && !bright && !hint && !known)
         {
             return;
         }
 
         if (limits != null && result.OutlinedItemIds.Contains(itemId) &&
             (!limits.TryGetValue(itemId, out int remaining) || remaining <= 0))
+        {
+            return;
+        }
+
+        if (known && knownLimits != null &&
+            (!knownLimits.TryGetValue(itemId, out int knownRemaining) ||
+             knownRemaining <= 0))
         {
             return;
         }
@@ -301,7 +329,10 @@ internal sealed class RecipeOutlineRenderer
             sourceRect.width - Inset * 2f,
             sourceRect.height - Inset * 2f);
 
-        Color color = quest ? QuestColor : hint ? HintColor : AvailableColor;
+        Color color = quest ? QuestColor
+            : known ? KnownColor
+            : hint ? HintColor
+            : AvailableColor;
         Image top = AddStrip(outline, "Top",
             new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, 1f),
             Vector2.zero, new Vector2(0f, Thickness), color);
@@ -316,7 +347,7 @@ internal sealed class RecipeOutlineRenderer
             Vector2.zero, new Vector2(Thickness, 0f), color);
 
         outline.SetAsLastSibling();
-        outlines.Add(new ItemOutline(outlineObject, itemId, hint, quest,
+        outlines.Add(new ItemOutline(outlineObject, itemId, hint, quest, known,
             new[] { top, bottom, left, right }));
     }
 
@@ -344,6 +375,7 @@ internal sealed class RecipeOutlineRenderer
         DiscoveryResult result,
         ItemGrid grid,
         Dictionary<ItemId, int> limits,
+        Dictionary<ItemId, int> knownLimits,
         bool vendorGrid = false)
     {
         if (grid == null || grid.RectTransform == null || !grid.gameObject.activeInHierarchy)
@@ -371,15 +403,22 @@ internal sealed class RecipeOutlineRenderer
             bool bright = !quest && result.OutlinedItemIds.Contains(itemId);
             bool hint = !vendorGrid && !quest && !bright &&
                 result.HintItemIds.Contains(itemId);
+            bool known = !vendorGrid && !quest && !bright && !hint &&
+                result.KnownOutlineItemIds.Contains(itemId);
             if (limits != null && result.OutlinedItemIds.Contains(itemId) &&
                 !TryConsume(limits, itemId))
             {
                 continue;
             }
-
-            if (quest || bright || hint)
+            if (known && knownLimits != null &&
+                !TryConsume(knownLimits, itemId))
             {
-                AddItemOutline(root.transform, grid, item, hint, quest);
+                continue;
+            }
+
+            if (quest || bright || hint || known)
+            {
+                AddItemOutline(root.transform, grid, item, hint, quest, known);
             }
         }
 
@@ -411,7 +450,8 @@ internal sealed class RecipeOutlineRenderer
         ItemGrid grid,
         InventoryItem item,
         bool isHint,
-        bool isQuest)
+        bool isQuest,
+        bool isKnown)
     {
         Vector2Int origin = item.gridPosition;
         Vector2Int size = item.InventorySize;
@@ -492,7 +532,10 @@ internal sealed class RecipeOutlineRenderer
         outline.anchoredPosition = new Vector2(min.x + Inset, min.y + Inset);
         outline.sizeDelta = new Vector2(width - Inset * 2f, height - Inset * 2f);
 
-        Color color = isQuest ? QuestColor : isHint ? HintColor : AvailableColor;
+        Color color = isQuest ? QuestColor
+            : isKnown ? KnownColor
+            : isHint ? HintColor
+            : AvailableColor;
         Image top = AddStrip(outline, "Top",
             new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, 1f),
             Vector2.zero, new Vector2(0f, Thickness), color);
@@ -507,7 +550,7 @@ internal sealed class RecipeOutlineRenderer
             Vector2.zero, new Vector2(Thickness, 0f), color);
 
         outlines.Add(new ItemOutline(outlineObject, item.itemDefinition.id,
-            isHint, isQuest, new[] { top, bottom, left, right }));
+            isHint, isQuest, isKnown, new[] { top, bottom, left, right }));
     }
 
     private static Image AddStrip(

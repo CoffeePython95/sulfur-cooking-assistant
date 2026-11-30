@@ -107,6 +107,11 @@ internal sealed class DiscoveryResult
         new Dictionary<RecipeInfo, RecipeAvailability>();
     internal HashSet<ItemId> QuestItemIds = new HashSet<ItemId>();
     internal Dictionary<ItemId, int> OutlineLimits = new Dictionary<ItemId, int>();
+    internal HashSet<ItemId> KnownOutlineItemIds = new HashSet<ItemId>();
+    internal Dictionary<ItemId, int> KnownOutlineLimits =
+        new Dictionary<ItemId, int>();
+    internal Dictionary<ItemId, RecipeInfo> KnownRecipeByItem =
+        new Dictionary<ItemId, RecipeInfo>();
 }
 
 /// <summary>
@@ -120,6 +125,7 @@ internal sealed class RecipeCatalog
     private int cachedKnownCount = -1;
 
     internal readonly List<RecipeInfo> Undiscovered = new List<RecipeInfo>();
+    internal readonly List<RecipeInfo> Known = new List<RecipeInfo>();
     internal readonly Dictionary<ItemId, List<RecipeInfo>> ByIngredient =
         new Dictionary<ItemId, List<RecipeInfo>>();
 
@@ -144,6 +150,7 @@ internal sealed class RecipeCatalog
         cachedRecipeCount = current.Count;
         cachedKnownCount = knownCount;
         Undiscovered.Clear();
+        Known.Clear();
         ByIngredient.Clear();
 
         HashSet<string> seen = new HashSet<string>();
@@ -154,10 +161,6 @@ internal sealed class RecipeCatalog
                 continue;
             }
             if (!recipe.canBeCrafted || recipe.itemsNeeded == null || recipe.itemsNeeded.Count == 0)
-            {
-                continue;
-            }
-            if (recipe.IsLearned)
             {
                 continue;
             }
@@ -211,6 +214,12 @@ internal sealed class RecipeCatalog
                     quantity = pair.Value
                 });
                 info.ItemIds.Add(pair.Key);
+            }
+
+            if (recipe.IsLearned)
+            {
+                Known.Add(info);
+                continue;
             }
 
             Undiscovered.Add(info);
@@ -295,6 +304,7 @@ internal sealed class RecipeCatalog
         cachedRecipeCount = -1;
         cachedKnownCount = -1;
         Undiscovered.Clear();
+        Known.Clear();
         ByIngredient.Clear();
     }
 }
@@ -390,6 +400,46 @@ internal static class RecipeEvaluator
                             out int stagedCount);
                         result.OutlineLimits[requirement.item] =
                             Mathf.Max(0, required - stagedCount);
+                    }
+                }
+            }
+
+            // Known dishes that are also compatible with the pot get a second,
+            // dimmer hint tier for the ingredients still needed.
+            foreach (RecipeInfo known in catalog.Known)
+            {
+                if (!MatchesStaged(known, staged) ||
+                    !IsComplete(known, totals))
+                {
+                    continue;
+                }
+
+                RecipeAvailability availability = GetAvailability(result, known);
+                foreach (IngredientDefinition requirement in known.Required)
+                {
+                    ItemId itemId = requirement.item;
+                    int required = Mathf.Max(1, requirement.quantity);
+                    staged.Counts.TryGetValue(itemId, out int stagedCount);
+                    int remaining = Mathf.Max(0, required - stagedCount);
+
+                    if (!result.OutlinedItemIds.Contains(itemId))
+                    {
+                        result.KnownOutlineItemIds.Add(itemId);
+                        if (remaining > 0 &&
+                            (!result.KnownOutlineLimits.TryGetValue(
+                                 itemId, out int currentLimit) ||
+                             remaining > currentLimit))
+                        {
+                            result.KnownOutlineLimits[itemId] = remaining;
+                        }
+
+                        if (!result.KnownRecipeByItem.TryGetValue(
+                                itemId, out RecipeInfo currentKnown) ||
+                            IsBetter(availability, known,
+                                result.Availability[currentKnown], currentKnown))
+                        {
+                            result.KnownRecipeByItem[itemId] = known;
+                        }
                     }
                 }
             }
@@ -587,15 +637,23 @@ internal static class RecipeEvaluator
 
         if (result.HasStagedIngredients)
         {
-            if (result.ActiveRecipe == null ||
-                !result.ActiveRecipe.ItemIds.Contains(itemId))
+            if (result.ActiveRecipe != null &&
+                result.ActiveRecipe.ItemIds.Contains(itemId))
             {
-                return false;
+                recipe = result.ActiveRecipe;
+                availability = GetAvailability(result, result.ActiveRecipe);
+                return true;
             }
 
-            recipe = result.ActiveRecipe;
-            availability = GetAvailability(result, result.ActiveRecipe);
-            return true;
+            if (result.KnownRecipeByItem.TryGetValue(itemId, out RecipeInfo known) &&
+                result.Availability.TryGetValue(known, out RecipeAvailability knownAvailability))
+            {
+                recipe = known;
+                availability = knownAvailability;
+                return true;
+            }
+
+            return false;
         }
 
         if (result.BestRecipeByItem.TryGetValue(itemId, out RecipeInfo completeRecipe) &&
