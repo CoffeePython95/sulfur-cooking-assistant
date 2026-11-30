@@ -24,7 +24,8 @@ where the missing ingredients are stored.
   Quest outlines are also restricted to the active pot recipe while the pot
   contains ingredients; unrelated quest items are not outlined.
 - While a shopkeeper menu is open, including mission vendors, the shopkeeper's
-  stock is used as a vendor source for possible recipes.
+  stock is used as a vendor source for possible recipes and vendor items are
+  outlined in the shop grid. They are not treated as owned or as quest items.
 - Outlines qualifying ingredient stacks in high-contrast cyan on the
   inventory grid, plus equipped quick-use/gadget slots in the paperdoll and HUD.
 - Away from the base, shows a dim cyan outline for items that would complete

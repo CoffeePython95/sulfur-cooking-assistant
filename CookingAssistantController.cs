@@ -191,8 +191,9 @@ internal sealed class CookingAssistantController : MonoBehaviour
 
         ItemGrid stashGrid = GetOpenStashGrid(ui);
         ItemGrid cookingGrid = GetCookingGrid(ui);
+        ItemGrid shopGrid = GetShopGrid(ui);
         outlines.Rebuild(evaluation, ui.PlayerBackpackGrid, stashGrid,
-            cookingGrid, ui.InventoryUI.paperdoll);
+            cookingGrid, shopGrid, ui.InventoryUI.paperdoll);
     }
 
     private void UpdateHover(UIManager ui)
@@ -205,13 +206,16 @@ internal sealed class CookingAssistantController : MonoBehaviour
             ItemGrid containing = hovered.ContainingGrid;
             bool quickSlot = hovered.paperdollSlot != null &&
                 IsQuickSlot(hovered.paperdollSlot.exactSlot);
-            bool visible = quickSlot ||
+            bool vendorItem = containing != null && containing == GetShopGrid(ui);
+            bool visible = quickSlot || vendorItem ||
                 (containing != null && containing.gameObject.activeInHierarchy &&
                  (containing == ui.PlayerBackpackGrid ||
                   containing == GetOpenStashGrid(ui) ||
-                  containing == GetCookingGrid(ui)));
+                  containing == GetCookingGrid(ui) ||
+                  containing == GetShopGrid(ui)));
             ItemId itemId = hovered.itemDefinition.id;
-            bool quest = evaluation.QuestItemIds.Contains(itemId);
+            bool quest = !vendorItem &&
+                evaluation.QuestItemIds.Contains(itemId);
             bright = visible && !quest && evaluation.OutlinedItemIds.Contains(itemId);
             hint = visible && !quest && !bright &&
                 evaluation.HintItemIds.Contains(itemId);
@@ -309,6 +313,19 @@ internal sealed class CookingAssistantController : MonoBehaviour
             ui.InventoryUI.InCraftingUI)
         {
             return ui.InventoryUI.ServiceStationGrid;
+        }
+
+        return null;
+    }
+
+    private static ItemGrid GetShopGrid(UIManager ui)
+    {
+        if (ui != null && ui.InventoryUI != null &&
+            ui.InventoryUI.InShopUI &&
+            ui.InventoryUI.CurrentShopKeeper != null &&
+            ui.InventoryUI.CurrentShopKeeper.Shop != null)
+        {
+            return ui.InventoryUI.CurrentShopKeeper.Shop.Grid;
         }
 
         return null;

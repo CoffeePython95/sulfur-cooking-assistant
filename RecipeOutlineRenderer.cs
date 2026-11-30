@@ -74,6 +74,7 @@ internal sealed class RecipeOutlineRenderer
         ItemGrid inventoryGrid,
         ItemGrid stashGrid,
         ItemGrid cookingGrid,
+        ItemGrid shopGrid,
         Paperdoll paperdoll)
     {
         Clear();
@@ -99,6 +100,13 @@ internal sealed class RecipeOutlineRenderer
             // Pot items are already staged; do not consume the remaining
             // backpack/storage limit for them.
             DrawGrid(result, cookingGrid, null);
+        }
+        if (shopGrid != null &&
+            shopGrid != inventoryGrid &&
+            shopGrid != stashGrid &&
+            shopGrid != cookingGrid)
+        {
+            DrawGrid(result, shopGrid, null, vendorGrid: true);
         }
 
         DrawPaperdollQuickSlots(result, paperdoll, limits);
@@ -335,7 +343,8 @@ internal sealed class RecipeOutlineRenderer
     private void DrawGrid(
         DiscoveryResult result,
         ItemGrid grid,
-        Dictionary<ItemId, int> limits)
+        Dictionary<ItemId, int> limits,
+        bool vendorGrid = false)
     {
         if (grid == null || grid.RectTransform == null || !grid.gameObject.activeInHierarchy)
         {
@@ -357,10 +366,11 @@ internal sealed class RecipeOutlineRenderer
 
             ItemId itemId = item.itemDefinition.id;
             bool potFocus = result.HasStagedIngredients;
-            bool quest = result.QuestItemIds.Contains(itemId) &&
+            bool quest = !vendorGrid && result.QuestItemIds.Contains(itemId) &&
                 (!potFocus || result.OutlinedItemIds.Contains(itemId));
             bool bright = !quest && result.OutlinedItemIds.Contains(itemId);
-            bool hint = !quest && !bright && result.HintItemIds.Contains(itemId);
+            bool hint = !vendorGrid && !quest && !bright &&
+                result.HintItemIds.Contains(itemId);
             if (limits != null && result.OutlinedItemIds.Contains(itemId) &&
                 !TryConsume(limits, itemId))
             {
