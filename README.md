@@ -13,10 +13,10 @@ where the missing ingredients are stored.
   currently open storage container (on a mission).
 - While a cooking station is open, ingredients placed in its pot/stove grid
   count as staged, matching the game's own recipe check.
-  Once ingredients are in the pot, outlines are narrowed to the undiscovered
-  recipes still compatible with those staged parts. Every visible item that can
-  contribute to one of those recipes is highlighted. As more parts are added,
-  recipes that no longer fit drop out and their items lose their outlines.
+  Once ingredients are in the pot, only the active undiscovered recipe's
+  ingredients are outlined. Other recipes with different ingredient sets are
+  not highlighted. As more parts are added, recipes that no longer fit the pot
+  contents are dropped.
 - While a shopkeeper menu is open, including mission vendors, the shopkeeper's
   stock is used as a vendor source for possible recipes.
 - Outlines qualifying ingredient stacks in high-contrast cyan on the

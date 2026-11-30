@@ -365,28 +365,14 @@ internal static class RecipeEvaluator
             if (active != null)
             {
                 result.ActiveRecipe = active;
-            }
+                GetAvailability(result, active);
 
-            // Highlight every item that can still contribute to any recipe
-            // compatible with the current pot contents. As more parts are
-            // added, incompatible recipes drop out of this union.
-            foreach (RecipeInfo recipe in compatible)
-            {
-                RecipeAvailability availability = GetAvailability(result, recipe);
-                foreach (ItemId itemId in recipe.ItemIds)
+                // Pot focus is a single recipe. Other compatible recipes are
+                // deliberately not outlined because their ingredients differ.
+                foreach (ItemId itemId in active.ItemIds)
                 {
                     result.OutlinedItemIds.Add(itemId);
-                    if (active != null && active.ItemIds.Contains(itemId))
-                    {
-                        result.BestRecipeByItem[itemId] = active;
-                    }
-                    else if (!result.BestRecipeByItem.TryGetValue(
-                                 itemId, out RecipeInfo current) ||
-                             IsBetterForMissing(availability, recipe,
-                                 result.Availability[current], current))
-                    {
-                        result.BestRecipeByItem[itemId] = recipe;
-                    }
+                    result.BestRecipeByItem[itemId] = active;
                 }
             }
         }
@@ -572,15 +558,15 @@ internal static class RecipeEvaluator
 
         if (result.HasStagedIngredients)
         {
-            if (result.BestRecipeByItem.TryGetValue(itemId, out RecipeInfo stagedRecipe) &&
-                result.Availability.TryGetValue(stagedRecipe, out RecipeAvailability stagedAvailability))
+            if (result.ActiveRecipe == null ||
+                !result.ActiveRecipe.ItemIds.Contains(itemId))
             {
-                recipe = stagedRecipe;
-                availability = stagedAvailability;
-                return true;
+                return false;
             }
 
-            return false;
+            recipe = result.ActiveRecipe;
+            availability = GetAvailability(result, result.ActiveRecipe);
+            return true;
         }
 
         if (result.BestRecipeByItem.TryGetValue(itemId, out RecipeInfo completeRecipe) &&
