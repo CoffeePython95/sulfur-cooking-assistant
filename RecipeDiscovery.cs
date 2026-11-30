@@ -14,6 +14,7 @@ internal sealed class RecipeInfo
     internal RecipeData Recipe;
     internal string ProductName;
     internal int QuantityCreated;
+    internal bool IsKnown;
     internal List<IngredientDefinition> Required;
     internal HashSet<ItemId> ItemIds;
 }
@@ -202,11 +203,13 @@ internal sealed class RecipeCatalog
                 continue;
             }
 
+            bool learned = recipe.IsLearned;
             RecipeInfo info = new RecipeInfo
             {
                 Recipe = recipe,
                 ProductName = ProductNameOf(recipe),
                 QuantityCreated = Mathf.Max(1, recipe.quantityCreated),
+                IsKnown = learned,
                 Required = new List<IngredientDefinition>(),
                 ItemIds = new HashSet<ItemId>()
             };
@@ -221,7 +224,7 @@ internal sealed class RecipeCatalog
                 info.ItemIds.Add(pair.Key);
             }
 
-            if (recipe.IsLearned)
+            if (learned)
             {
                 Known.Add(info);
                 continue;
