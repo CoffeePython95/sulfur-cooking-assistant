@@ -18,7 +18,9 @@ where the missing ingredients are stored.
   not highlighted. As more parts are added, recipes that no longer fit the pot
   contents are dropped. An active recipe produces outlines only when all its
   required ingredients are available in the current context; otherwise the
-  tooltip still shows what is missing, but no outlines are drawn.
+  tooltip still shows what is missing, but no outlines are drawn. Backpack and
+  storage outlines are capped at the quantity still needed after counting the
+  pot, so extra copies are not outlined.
   Quest outlines are also restricted to the active pot recipe while the pot
   contains ingredients; unrelated quest items are not outlined.
 - While a shopkeeper menu is open, including mission vendors, the shopkeeper's

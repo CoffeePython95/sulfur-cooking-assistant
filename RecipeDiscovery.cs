@@ -106,6 +106,7 @@ internal sealed class DiscoveryResult
     internal Dictionary<RecipeInfo, RecipeAvailability> HintAvailability =
         new Dictionary<RecipeInfo, RecipeAvailability>();
     internal HashSet<ItemId> QuestItemIds = new HashSet<ItemId>();
+    internal Dictionary<ItemId, int> OutlineLimits = new Dictionary<ItemId, int>();
 }
 
 /// <summary>
@@ -377,6 +378,18 @@ internal static class RecipeEvaluator
                     {
                         result.OutlinedItemIds.Add(itemId);
                         result.BestRecipeByItem[itemId] = active;
+                    }
+
+                    // Only the amount still missing from the pot should be
+                    // outlined in the backpack/storage. Extra copies are not
+                    // part of the current recipe.
+                    foreach (IngredientDefinition requirement in active.Required)
+                    {
+                        int required = Mathf.Max(1, requirement.quantity);
+                        staged.Counts.TryGetValue(requirement.item,
+                            out int stagedCount);
+                        result.OutlineLimits[requirement.item] =
+                            Mathf.Max(0, required - stagedCount);
                     }
                 }
             }
