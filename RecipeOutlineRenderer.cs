@@ -86,7 +86,8 @@ internal sealed class RecipeOutlineRenderer
             (result.OutlinedItemIds.Count == 0 &&
              result.HintItemIds.Count == 0 &&
              result.QuestItemIds.Count == 0 &&
-             result.KnownOutlineItemIds.Count == 0))
+             result.KnownOutlineItemIds.Count == 0 &&
+             result.VendorKnownItemIds.Count == 0))
         {
             return;
         }
@@ -97,6 +98,8 @@ internal sealed class RecipeOutlineRenderer
         Dictionary<ItemId, int> knownLimits = result.HasStagedIngredients
             ? new Dictionary<ItemId, int>(result.KnownOutlineLimits)
             : null;
+        Dictionary<ItemId, int> vendorKnownLimits =
+            new Dictionary<ItemId, int>(result.VendorKnownLimits);
 
         DrawGrid(result, inventoryGrid, limits, knownLimits);
         if (stashGrid != null && stashGrid != inventoryGrid)
@@ -114,7 +117,8 @@ internal sealed class RecipeOutlineRenderer
             shopGrid != stashGrid &&
             shopGrid != cookingGrid)
         {
-            DrawGrid(result, shopGrid, null, null, vendorGrid: true);
+            DrawGrid(result, shopGrid, null, vendorKnownLimits,
+                vendorGrid: true);
         }
 
         DrawPaperdollQuickSlots(result, paperdoll, limits, knownLimits);
@@ -403,8 +407,10 @@ internal sealed class RecipeOutlineRenderer
             bool bright = !quest && result.OutlinedItemIds.Contains(itemId);
             bool hint = !vendorGrid && !quest && !bright &&
                 result.HintItemIds.Contains(itemId);
-            bool known = !vendorGrid && !quest && !bright && !hint &&
-                result.KnownOutlineItemIds.Contains(itemId);
+            bool known = vendorGrid
+                ? !bright && result.VendorKnownItemIds.Contains(itemId)
+                : !quest && !bright && !hint &&
+                  result.KnownOutlineItemIds.Contains(itemId);
             if (limits != null && result.OutlinedItemIds.Contains(itemId) &&
                 !TryConsume(limits, itemId))
             {

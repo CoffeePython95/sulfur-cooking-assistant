@@ -112,6 +112,11 @@ internal sealed class DiscoveryResult
         new Dictionary<ItemId, int>();
     internal Dictionary<ItemId, RecipeInfo> KnownRecipeByItem =
         new Dictionary<ItemId, RecipeInfo>();
+    internal HashSet<ItemId> VendorKnownItemIds = new HashSet<ItemId>();
+    internal Dictionary<ItemId, int> VendorKnownLimits =
+        new Dictionary<ItemId, int>();
+    internal Dictionary<ItemId, RecipeInfo> VendorKnownRecipeByItem =
+        new Dictionary<ItemId, RecipeInfo>();
 }
 
 /// <summary>
@@ -445,6 +450,69 @@ internal static class RecipeEvaluator
             }
         }
 
+        // Known dishes that need goods from the currently open vendor get a
+        // dim shop-specific outline on the vendor grid.
+        if (!result.HasStagedIngredients)
+        {
+            ItemSource vendor = null;
+            foreach (ItemSource source in sources)
+            {
+                if (source.IsVendor && source.Counts.Count > 0)
+                {
+                    vendor = source;
+                    break;
+                }
+            }
+
+            if (vendor != null)
+            {
+                foreach (RecipeInfo known in catalog.Known)
+                {
+                    if (!IsComplete(known, totals))
+                    {
+                        continue;
+                    }
+
+                    RecipeAvailability availability =
+                        GetAvailability(result, known);
+                    foreach (IngredientDefinition requirement in known.Required)
+                    {
+                        ItemId itemId = requirement.item;
+                        if (!vendor.Counts.TryGetValue(itemId, out int vendorCount) ||
+                            vendorCount <= 0)
+                        {
+                            continue;
+                        }
+
+                        int required = Mathf.Max(1, requirement.quantity);
+                        totals.TryGetValue(itemId, out int ownedTotal);
+                        int ownedWithoutVendor = Mathf.Max(0, ownedTotal - vendorCount);
+                        if (ownedWithoutVendor >= required)
+                        {
+                            continue;
+                        }
+
+                        int remaining = required - ownedWithoutVendor;
+                        result.VendorKnownItemIds.Add(itemId);
+                        if (!result.VendorKnownLimits.TryGetValue(
+                                itemId, out int currentLimit) ||
+                            remaining > currentLimit)
+                        {
+                            result.VendorKnownLimits[itemId] = remaining;
+                        }
+
+                        if (!result.VendorKnownRecipeByItem.TryGetValue(
+                                itemId, out RecipeInfo currentKnown) ||
+                            IsBetter(availability, known,
+                                result.Availability[currentKnown], currentKnown))
+                        {
+                            result.VendorKnownRecipeByItem[itemId] = known;
+                        }
+                    }
+                }
+            }
+        }
+
         // While away from the base, show a dim hint for ingredients that would
         // complete an unknown recipe if the player returned to their base
         // storage. These are not currently available, so they must not use the
@@ -661,6 +729,15 @@ internal static class RecipeEvaluator
         {
             recipe = completeRecipe;
             availability = completeAvailability;
+            return true;
+        }
+
+        if (result.VendorKnownRecipeByItem.TryGetValue(
+                itemId, out RecipeInfo vendorKnown) &&
+            result.Availability.TryGetValue(vendorKnown, out RecipeAvailability vendorAvailability))
+        {
+            recipe = vendorKnown;
+            availability = vendorAvailability;
             return true;
         }
 

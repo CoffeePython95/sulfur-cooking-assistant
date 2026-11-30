@@ -28,7 +28,9 @@ where the missing ingredients are stored.
   priority.
 - While a shopkeeper menu is open, including mission vendors, the shopkeeper's
   stock is used as a vendor source for possible recipes and vendor items are
-  outlined in the shop grid. They are not treated as owned or as quest items.
+  outlined in the shop grid. This includes dim known-dish shopping hints for
+  ingredients the player would need to buy. Vendor items are not treated as
+  owned or as quest items.
 - Outlines qualifying ingredient stacks in high-contrast cyan on the
   inventory grid, plus equipped quick-use/gadget slots in the paperdoll and HUD.
 - Away from the base, shows a dim cyan outline for items that would complete
