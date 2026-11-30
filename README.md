@@ -19,6 +19,8 @@ where the missing ingredients are stored.
   contents are dropped. An active recipe produces outlines only when all its
   required ingredients are available in the current context; otherwise the
   tooltip still shows what is missing, but no outlines are drawn.
+  Quest outlines are also restricted to the active pot recipe while the pot
+  contains ingredients; unrelated quest items are not outlined.
 - While a shopkeeper menu is open, including mission vendors, the shopkeeper's
   stock is used as a vendor source for possible recipes.
 - Outlines qualifying ingredient stacks in high-contrast cyan on the

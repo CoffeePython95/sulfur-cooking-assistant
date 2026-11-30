@@ -246,7 +246,9 @@ internal sealed class RecipeOutlineRenderer
             return;
         }
 
-        bool quest = result.QuestItemIds.Contains(itemId);
+        bool potFocus = result.HasStagedIngredients;
+        bool quest = result.QuestItemIds.Contains(itemId) &&
+            (!potFocus || result.OutlinedItemIds.Contains(itemId));
         bool bright = !quest && result.OutlinedItemIds.Contains(itemId);
         bool hint = !quest && !bright && result.HintItemIds.Contains(itemId);
         if (!quest && !bright && !hint)
@@ -319,7 +321,9 @@ internal sealed class RecipeOutlineRenderer
             }
 
             ItemId itemId = item.itemDefinition.id;
-            bool quest = result.QuestItemIds.Contains(itemId);
+            bool potFocus = result.HasStagedIngredients;
+            bool quest = result.QuestItemIds.Contains(itemId) &&
+                (!potFocus || result.OutlinedItemIds.Contains(itemId));
             bool bright = !quest && result.OutlinedItemIds.Contains(itemId);
             bool hint = !quest && !bright && result.HintItemIds.Contains(itemId);
             if (quest || bright || hint)
