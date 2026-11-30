@@ -365,14 +365,19 @@ internal static class RecipeEvaluator
             if (active != null)
             {
                 result.ActiveRecipe = active;
-                GetAvailability(result, active);
+                RecipeAvailability activeAvailability =
+                    GetAvailability(result, active);
 
-                // Pot focus is a single recipe. Other compatible recipes are
-                // deliberately not outlined because their ingredients differ.
-                foreach (ItemId itemId in active.ItemIds)
+                // Only outline a pot recipe that can actually be completed
+                // from the current context. Incomplete recipes still appear in
+                // the tooltip so the player can see what is missing.
+                if (activeAvailability.MissingCompletelyUnits == 0)
                 {
-                    result.OutlinedItemIds.Add(itemId);
-                    result.BestRecipeByItem[itemId] = active;
+                    foreach (ItemId itemId in active.ItemIds)
+                    {
+                        result.OutlinedItemIds.Add(itemId);
+                        result.BestRecipeByItem[itemId] = active;
+                    }
                 }
             }
         }
@@ -478,31 +483,42 @@ internal static class RecipeEvaluator
             return null;
         }
 
-        // Keep the recipe the player was already working on as long as it is
-        // still compatible with the pot contents.
-        if (!string.IsNullOrEmpty(preferredRecipeName))
-        {
-            foreach (RecipeInfo recipe in compatible)
-            {
-                if (string.Equals(recipe.Recipe.name, preferredRecipeName,
-                        StringComparison.Ordinal))
-                {
-                    return recipe;
-                }
-            }
-        }
-
+        RecipeInfo preferred = null;
         RecipeInfo best = null;
         RecipeAvailability bestAvailability = null;
         foreach (RecipeInfo recipe in compatible)
         {
             RecipeAvailability availability = GetAvailability(result, recipe);
+            if (preferred == null && !string.IsNullOrEmpty(preferredRecipeName) &&
+                string.Equals(recipe.Recipe.name, preferredRecipeName,
+                    StringComparison.Ordinal))
+            {
+                preferred = recipe;
+            }
+
             if (best == null || IsBetterForMissing(availability, recipe,
                     bestAvailability, best))
             {
                 best = recipe;
                 bestAvailability = availability;
             }
+        }
+
+        // A completable recipe wins. If none is complete, keep the recipe the
+        // player was already working on for stable tooltip information.
+        if (preferred != null)
+        {
+            RecipeAvailability preferredAvailability = GetAvailability(result, preferred);
+            if (preferredAvailability.MissingCompletelyUnits == 0)
+            {
+                return preferred;
+            }
+            if (bestAvailability != null &&
+                bestAvailability.MissingCompletelyUnits == 0)
+            {
+                return best;
+            }
+            return preferred;
         }
 
         return best;

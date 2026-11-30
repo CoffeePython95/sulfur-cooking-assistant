@@ -16,7 +16,9 @@ where the missing ingredients are stored.
   Once ingredients are in the pot, only the active undiscovered recipe's
   ingredients are outlined. Other recipes with different ingredient sets are
   not highlighted. As more parts are added, recipes that no longer fit the pot
-  contents are dropped.
+  contents are dropped. An active recipe produces outlines only when all its
+  required ingredients are available in the current context; otherwise the
+  tooltip still shows what is missing, but no outlines are drawn.
 - While a shopkeeper menu is open, including mission vendors, the shopkeeper's
   stock is used as a vendor source for possible recipes.
 - Outlines qualifying ingredient stacks in high-contrast cyan on the
