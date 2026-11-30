@@ -1,6 +1,8 @@
 using System.Collections.Generic;
 using PerfectRandom.Sulfur.Core;
 using PerfectRandom.Sulfur.Core.Items;
+using PerfectRandom.Sulfur.Core.UI.Inventory;
+using PerfectRandom.Sulfur.Gameplay;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -71,7 +73,8 @@ internal sealed class RecipeOutlineRenderer
         DiscoveryResult result,
         ItemGrid inventoryGrid,
         ItemGrid stashGrid,
-        ItemGrid cookingGrid)
+        ItemGrid cookingGrid,
+        Paperdoll paperdoll)
     {
         Clear();
         if (result == null ||
@@ -91,6 +94,9 @@ internal sealed class RecipeOutlineRenderer
         {
             DrawGrid(result, cookingGrid);
         }
+
+        DrawPaperdollQuickSlots(result, paperdoll);
+        DrawHudQuickSlots(result);
     }
 
     internal void ApplyHover(RecipeInfo recipe)
@@ -157,6 +163,139 @@ internal sealed class RecipeOutlineRenderer
                 roots.Remove(grid);
             }
         }
+    }
+
+    private void DrawPaperdollQuickSlots(DiscoveryResult result, Paperdoll paperdoll)
+    {
+        if (paperdoll == null)
+        {
+            return;
+        }
+
+        foreach (PaperdollSlot slot in paperdoll.GetSlots())
+        {
+            if (slot == null || !IsQuickSlot(slot.exactSlot) ||
+                slot.itemInSlot == null || slot.itemInSlot.itemDefinition == null)
+            {
+                continue;
+            }
+
+            DrawSlotOutline(result, slot.RectTransform,
+                slot.itemInSlot.itemDefinition.id);
+        }
+    }
+
+    private void DrawHudQuickSlots(DiscoveryResult result)
+    {
+        PlayerHUD hud = Object.FindAnyObjectByType<PlayerHUD>();
+        GameManager game = GameManager.Instance;
+        if (hud == null || game == null || game.EquipmentManager == null)
+        {
+            return;
+        }
+
+        DrawHudGadget(result, hud.gadget0Icon, game.EquipmentManager,
+            InventorySlot.Gadget0);
+        DrawHudGadget(result, hud.gadget1Icon, game.EquipmentManager,
+            InventorySlot.Gadget1);
+        DrawHudGadget(result, hud.gadget2Icon, game.EquipmentManager,
+            InventorySlot.Gadget2);
+    }
+
+    private void DrawHudGadget(
+        DiscoveryResult result,
+        Image icon,
+        EquipmentManager equipment,
+        InventorySlot slot)
+    {
+        if (icon == null || !icon.gameObject.activeInHierarchy)
+        {
+            return;
+        }
+
+        InventoryItem item = equipment.GetItemAtSlot(slot);
+        if (item == null || item.itemDefinition == null)
+        {
+            return;
+        }
+
+        RectTransform iconRect = icon.rectTransform;
+        RectTransform target = iconRect;
+        if (iconRect != null && iconRect.rect.width > 0f && iconRect.rect.height > 0f)
+        {
+            RectTransform parent = iconRect.parent as RectTransform;
+            if (parent != null &&
+                parent.rect.width > 0f && parent.rect.height > 0f &&
+                parent.rect.width <= iconRect.rect.width * 2f &&
+                parent.rect.height <= iconRect.rect.height * 2f)
+            {
+                target = parent;
+            }
+        }
+
+        DrawSlotOutline(result, target, item.itemDefinition.id);
+    }
+
+    private void DrawSlotOutline(
+        DiscoveryResult result,
+        RectTransform slotRect,
+        ItemId itemId)
+    {
+        if (slotRect == null)
+        {
+            return;
+        }
+
+        bool quest = result.QuestItemIds.Contains(itemId);
+        bool bright = !quest && result.OutlinedItemIds.Contains(itemId);
+        bool hint = !quest && !bright && result.HintItemIds.Contains(itemId);
+        if (!quest && !bright && !hint)
+        {
+            return;
+        }
+
+        Rect sourceRect = slotRect.rect;
+        if (sourceRect.width <= Inset * 2f + 1f ||
+            sourceRect.height <= Inset * 2f + 1f)
+        {
+            return;
+        }
+
+        GameObject outlineObject = new GameObject("QuickSlot", typeof(RectTransform));
+        RectTransform outline = outlineObject.GetComponent<RectTransform>();
+        outline.SetParent(slotRect, false);
+        outline.anchorMin = new Vector2(0.5f, 0.5f);
+        outline.anchorMax = new Vector2(0.5f, 0.5f);
+        outline.pivot = new Vector2(0.5f, 0.5f);
+        outline.anchoredPosition = Vector2.zero;
+        outline.sizeDelta = new Vector2(
+            sourceRect.width - Inset * 2f,
+            sourceRect.height - Inset * 2f);
+
+        Color color = quest ? QuestColor : hint ? HintColor : AvailableColor;
+        Image top = AddStrip(outline, "Top",
+            new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, 1f),
+            Vector2.zero, new Vector2(0f, Thickness), color);
+        Image bottom = AddStrip(outline, "Bottom",
+            new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0f, 0f),
+            Vector2.zero, new Vector2(0f, Thickness), color);
+        Image left = AddStrip(outline, "Left",
+            new Vector2(0f, 0f), new Vector2(0f, 1f), new Vector2(0f, 0f),
+            Vector2.zero, new Vector2(Thickness, 0f), color);
+        Image right = AddStrip(outline, "Right",
+            new Vector2(1f, 0f), new Vector2(1f, 1f), new Vector2(1f, 0f),
+            Vector2.zero, new Vector2(Thickness, 0f), color);
+
+        outline.SetAsLastSibling();
+        outlines.Add(new ItemOutline(outlineObject, itemId, hint, quest,
+            new[] { top, bottom, left, right }));
+    }
+
+    private static bool IsQuickSlot(InventorySlot slot)
+    {
+        return slot == InventorySlot.Gadget0 ||
+               slot == InventorySlot.Gadget1 ||
+               slot == InventorySlot.Gadget2;
     }
 
     private void DrawGrid(DiscoveryResult result, ItemGrid grid)

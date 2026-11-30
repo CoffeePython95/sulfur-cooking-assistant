@@ -188,7 +188,8 @@ internal sealed class CookingAssistantController : MonoBehaviour
 
         ItemGrid stashGrid = GetOpenStashGrid(ui);
         ItemGrid cookingGrid = GetCookingGrid(ui);
-        outlines.Rebuild(evaluation, ui.PlayerBackpackGrid, stashGrid, cookingGrid);
+        outlines.Rebuild(evaluation, ui.PlayerBackpackGrid, stashGrid,
+            cookingGrid, ui.InventoryUI.paperdoll);
     }
 
     private void UpdateHover(UIManager ui)
@@ -199,10 +200,13 @@ internal sealed class CookingAssistantController : MonoBehaviour
         if (hovered != null && hovered.itemDefinition != null)
         {
             ItemGrid containing = hovered.ContainingGrid;
-            bool visible = containing != null && containing.gameObject.activeInHierarchy &&
-                (containing == ui.PlayerBackpackGrid ||
-                 containing == GetOpenStashGrid(ui) ||
-                 containing == GetCookingGrid(ui));
+            bool quickSlot = hovered.paperdollSlot != null &&
+                IsQuickSlot(hovered.paperdollSlot.exactSlot);
+            bool visible = quickSlot ||
+                (containing != null && containing.gameObject.activeInHierarchy &&
+                 (containing == ui.PlayerBackpackGrid ||
+                  containing == GetOpenStashGrid(ui) ||
+                  containing == GetCookingGrid(ui)));
             ItemId itemId = hovered.itemDefinition.id;
             bool quest = evaluation.QuestItemIds.Contains(itemId);
             bright = visible && !quest && evaluation.OutlinedItemIds.Contains(itemId);
@@ -276,6 +280,13 @@ internal sealed class CookingAssistantController : MonoBehaviour
             Plugin.ShowMissingOnHover.Value,
             out recipe,
             out availability);
+    }
+
+    private static bool IsQuickSlot(InventorySlot slot)
+    {
+        return slot == InventorySlot.Gadget0 ||
+               slot == InventorySlot.Gadget1 ||
+               slot == InventorySlot.Gadget2;
     }
 
     private static ItemGrid GetOpenStashGrid(UIManager ui)

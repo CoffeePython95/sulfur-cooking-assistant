@@ -99,7 +99,6 @@ internal sealed class DiscoveryResult
         new Dictionary<RecipeInfo, RecipeAvailability>();
     internal List<ItemSource> Sources = new List<ItemSource>();
     internal RecipeInfo ActiveRecipe;
-    internal RecipeAvailability ActiveAvailability;
     internal bool HasStagedIngredients;
     internal HashSet<ItemId> HintItemIds = new HashSet<ItemId>();
     internal Dictionary<ItemId, RecipeInfo> HintRecipeByItem =
@@ -357,19 +356,37 @@ internal static class RecipeEvaluator
         if (staged != null)
         {
             result.HasStagedIngredients = true;
-            RecipeInfo active = FindActiveRecipe(
-                catalog, result, staged, preferredActiveRecipeName);
+            List<RecipeInfo> compatible = FindCompatibleRecipes(catalog, staged);
             result.OutlinedItemIds.Clear();
             result.BestRecipeByItem.Clear();
 
+            RecipeInfo active = FindActiveRecipe(
+                result, compatible, preferredActiveRecipeName);
             if (active != null)
             {
                 result.ActiveRecipe = active;
-                result.ActiveAvailability = GetAvailability(result, active);
-                foreach (ItemId itemId in active.ItemIds)
+            }
+
+            // Highlight every item that can still contribute to any recipe
+            // compatible with the current pot contents. As more parts are
+            // added, incompatible recipes drop out of this union.
+            foreach (RecipeInfo recipe in compatible)
+            {
+                RecipeAvailability availability = GetAvailability(result, recipe);
+                foreach (ItemId itemId in recipe.ItemIds)
                 {
                     result.OutlinedItemIds.Add(itemId);
-                    result.BestRecipeByItem[itemId] = active;
+                    if (active != null && active.ItemIds.Contains(itemId))
+                    {
+                        result.BestRecipeByItem[itemId] = active;
+                    }
+                    else if (!result.BestRecipeByItem.TryGetValue(
+                                 itemId, out RecipeInfo current) ||
+                             IsBetterForMissing(availability, recipe,
+                                 result.Availability[current], current))
+                    {
+                        result.BestRecipeByItem[itemId] = recipe;
+                    }
                 }
             }
         }
@@ -450,23 +467,39 @@ internal static class RecipeEvaluator
         return true;
     }
 
-    private static RecipeInfo FindActiveRecipe(
+    private static List<RecipeInfo> FindCompatibleRecipes(
         RecipeCatalog catalog,
+        ItemSource staged)
+    {
+        List<RecipeInfo> compatible = new List<RecipeInfo>();
+        foreach (RecipeInfo recipe in catalog.Undiscovered)
+        {
+            if (MatchesStaged(recipe, staged))
+            {
+                compatible.Add(recipe);
+            }
+        }
+        return compatible;
+    }
+
+    private static RecipeInfo FindActiveRecipe(
         DiscoveryResult result,
-        ItemSource staged,
+        List<RecipeInfo> compatible,
         string preferredRecipeName)
     {
-        // Keep the recipe the player was already working on as long as the
-        // current pot contents are still valid for it. Otherwise adding the
-        // next compatible ingredient could make the recommendation jump to a
-        // different recipe.
+        if (compatible.Count == 0)
+        {
+            return null;
+        }
+
+        // Keep the recipe the player was already working on as long as it is
+        // still compatible with the pot contents.
         if (!string.IsNullOrEmpty(preferredRecipeName))
         {
-            foreach (RecipeInfo recipe in catalog.Undiscovered)
+            foreach (RecipeInfo recipe in compatible)
             {
                 if (string.Equals(recipe.Recipe.name, preferredRecipeName,
-                        StringComparison.Ordinal) &&
-                    MatchesStaged(recipe, staged))
+                        StringComparison.Ordinal))
                 {
                     return recipe;
                 }
@@ -475,13 +508,8 @@ internal static class RecipeEvaluator
 
         RecipeInfo best = null;
         RecipeAvailability bestAvailability = null;
-        foreach (RecipeInfo recipe in catalog.Undiscovered)
+        foreach (RecipeInfo recipe in compatible)
         {
-            if (!MatchesStaged(recipe, staged))
-            {
-                continue;
-            }
-
             RecipeAvailability availability = GetAvailability(result, recipe);
             if (best == null || IsBetterForMissing(availability, recipe,
                     bestAvailability, best))
@@ -544,16 +572,15 @@ internal static class RecipeEvaluator
 
         if (result.HasStagedIngredients)
         {
-            if (result.ActiveRecipe == null ||
-                !result.ActiveRecipe.ItemIds.Contains(itemId))
+            if (result.BestRecipeByItem.TryGetValue(itemId, out RecipeInfo stagedRecipe) &&
+                result.Availability.TryGetValue(stagedRecipe, out RecipeAvailability stagedAvailability))
             {
-                return false;
+                recipe = stagedRecipe;
+                availability = stagedAvailability;
+                return true;
             }
 
-            recipe = result.ActiveRecipe;
-            availability = result.ActiveAvailability ??
-                GetAvailability(result, result.ActiveRecipe);
-            return true;
+            return false;
         }
 
         if (result.BestRecipeByItem.TryGetValue(itemId, out RecipeInfo completeRecipe) &&
