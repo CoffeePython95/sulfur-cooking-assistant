@@ -173,9 +173,12 @@ internal sealed class CookingAssistantController : MonoBehaviour
         {
             baseHints = RecipeContext.BuildBaseHintSources();
         }
+        Dictionary<ItemId, int> questRequirements = BuildQuestRequirements();
+        sources = RecipeContext.ApplyQuestReservations(sources, questRequirements);
+
         evaluation = RecipeEvaluator.Evaluate(
             catalog, sources, baseHints, preferredActiveRecipeName);
-        evaluation.QuestItemIds = BuildQuestItemIds();
+        evaluation.QuestItemIds = new HashSet<ItemId>(questRequirements.Keys);
 
         if (evaluation.HasStagedIngredients && evaluation.ActiveRecipe != null)
         {
@@ -311,13 +314,13 @@ internal sealed class CookingAssistantController : MonoBehaviour
         return null;
     }
 
-    private static HashSet<ItemId> BuildQuestItemIds()
+    private static Dictionary<ItemId, int> BuildQuestRequirements()
     {
-        HashSet<ItemId> questItems = new HashSet<ItemId>();
+        Dictionary<ItemId, int> requirements = new Dictionary<ItemId, int>();
         SulfurSaveState save = SulfurSaveState.active;
         if (save == null || save.QUESTGIVER_CURRENT_QUEST == null)
         {
-            return questItems;
+            return requirements;
         }
 
         foreach (KeyValuePair<string, SerializableList<QuestRequirement>> pair in
@@ -336,14 +339,24 @@ internal sealed class CookingAssistantController : MonoBehaviour
 
             foreach (QuestRequirement requirement in pair.Value.list)
             {
-                if (requirement != null && requirement.ItemId.IsValid)
+                if (requirement == null || !requirement.ItemId.IsValid ||
+                    requirement.quantity <= 0)
                 {
-                    questItems.Add(requirement.ItemId);
+                    continue;
+                }
+
+                if (requirements.TryGetValue(requirement.ItemId, out int current))
+                {
+                    requirements[requirement.ItemId] = current + requirement.quantity;
+                }
+                else
+                {
+                    requirements[requirement.ItemId] = requirement.quantity;
                 }
             }
         }
 
-        return questItems;
+        return requirements;
     }
 
     private void ClearAll()

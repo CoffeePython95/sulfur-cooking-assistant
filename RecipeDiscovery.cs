@@ -891,6 +891,58 @@ internal static class RecipeContext
     /// Only save-side stash data is used; the current mission scene must not be
     /// mistaken for the base.
     /// </summary>
+    /// <summary>
+    /// Removes the quantity an active quest needs from owned item counts.
+    /// Only excess copies remain available as cooking ingredients.
+    /// Staged pot items and vendor stock are not reserved.
+    /// </summary>
+    internal static List<ItemSource> ApplyQuestReservations(
+        List<ItemSource> sources,
+        Dictionary<ItemId, int> requirements)
+    {
+        if (sources == null || requirements == null || requirements.Count == 0)
+        {
+            return sources;
+        }
+
+        Dictionary<ItemId, int> remaining =
+            new Dictionary<ItemId, int>(requirements);
+        List<ItemSource> adjusted = new List<ItemSource>(sources.Count);
+        foreach (ItemSource source in sources)
+        {
+            ItemSource copy = new ItemSource
+            {
+                Name = source.Name,
+                IsInventory = source.IsInventory,
+                IsStaged = source.IsStaged,
+                IsVendor = source.IsVendor,
+                IsBase = source.IsBase,
+                Grid = source.Grid
+            };
+
+            foreach (KeyValuePair<ItemId, int> pair in source.Counts)
+            {
+                int count = pair.Value;
+                if (!source.IsVendor && !source.IsStaged &&
+                    remaining.TryGetValue(pair.Key, out int needed) && needed > 0)
+                {
+                    int reserved = Mathf.Min(needed, count);
+                    count -= reserved;
+                    remaining[pair.Key] = needed - reserved;
+                }
+
+                if (count > 0)
+                {
+                    copy.Add(pair.Key, count);
+                }
+            }
+
+            adjusted.Add(copy);
+        }
+
+        return adjusted;
+    }
+
     internal static List<ItemSource> BuildBaseHintSources()
     {
         List<ItemSource> sources = new List<ItemSource>();
