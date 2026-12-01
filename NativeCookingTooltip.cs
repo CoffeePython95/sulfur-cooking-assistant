@@ -69,9 +69,21 @@ internal static class NativeCookingTooltip
             return;
         }
 
-        AddRow(description, addRow, recipe.IsKnown
-            ? "<size=90%><color=#D6B44A>COOKING GUIDE - KNOWN RECIPE</color></size>"
-            : "<size=90%><color=#D6B44A>COOKING GUIDE - UNDISCOVERED RECIPE</color></size>");
+        string heading;
+        if (recipe.IsKnown)
+        {
+            heading = "COOKING GUIDE - KNOWN RECIPE";
+        }
+        else if (recipe.ProductKnown)
+        {
+            heading = "COOKING GUIDE - UNDISCOVERED VARIANT";
+        }
+        else
+        {
+            heading = "COOKING GUIDE - UNDISCOVERED RECIPE";
+        }
+        AddRow(description, addRow,
+            "<size=90%><color=#D6B44A>" + heading + "</color></size>");
 
         string product = "<b>" + Safe(recipe.ProductName) + "</b>";
         if (recipe.QuantityCreated > 1)

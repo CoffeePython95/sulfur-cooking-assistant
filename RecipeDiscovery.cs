@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Text;
 using PerfectRandom.Sulfur.Core;
 using PerfectRandom.Sulfur.Core.Items;
 using PerfectRandom.Sulfur.Core.Units;
@@ -13,8 +14,10 @@ internal sealed class RecipeInfo
 {
     internal RecipeData Recipe;
     internal string ProductName;
+    internal ItemId ProductId;
     internal int QuantityCreated;
     internal bool IsKnown;
+    internal bool ProductKnown;
     internal List<IngredientDefinition> Required;
     internal HashSet<ItemId> ItemIds;
 }
@@ -113,6 +116,8 @@ internal sealed class DiscoveryResult
         new Dictionary<ItemId, int>();
     internal Dictionary<ItemId, RecipeInfo> KnownRecipeByItem =
         new Dictionary<ItemId, RecipeInfo>();
+    internal Dictionary<ItemId, RecipeInfo> KnownCompleteRecipeByItem =
+        new Dictionary<ItemId, RecipeInfo>();
     internal HashSet<ItemId> VendorKnownItemIds = new HashSet<ItemId>();
     internal Dictionary<ItemId, int> VendorKnownLimits =
         new Dictionary<ItemId, int>();
@@ -208,8 +213,10 @@ internal sealed class RecipeCatalog
             {
                 Recipe = recipe,
                 ProductName = ProductNameOf(recipe),
+                ProductId = recipe.createsItem,
                 QuantityCreated = Mathf.Max(1, recipe.quantityCreated),
                 IsKnown = learned,
+                ProductKnown = learned,
                 Required = new List<IngredientDefinition>(),
                 ItemIds = new HashSet<ItemId>()
             };
@@ -240,6 +247,22 @@ internal sealed class RecipeCatalog
                 }
                 recipes.Add(info);
             }
+        }
+
+        // A product can have many ingredient variants. Once one variant is
+        // learned, the player knows the dish even if other variants remain.
+        HashSet<ItemId> knownProducts = new HashSet<ItemId>();
+        foreach (RecipeInfo known in Known)
+        {
+            if (known.ProductId.IsValid)
+            {
+                knownProducts.Add(known.ProductId);
+            }
+        }
+
+        foreach (RecipeInfo info in Undiscovered)
+        {
+            info.ProductKnown = knownProducts.Contains(info.ProductId);
         }
 
         Plugin.Log.LogDebug("Recipe catalog: " + Undiscovered.Count +
@@ -277,28 +300,7 @@ internal sealed class RecipeCatalog
 
     private static string ProductNameOf(RecipeData recipe)
     {
-        try
-        {
-            ItemDefinition definition = recipe.createsItem.GetAsset();
-            if (definition != null)
-            {
-                if (!string.IsNullOrEmpty(definition.displayName))
-                {
-                    return definition.displayName;
-                }
-
-                string localized = definition.LocalizedDisplayName;
-                if (!string.IsNullOrEmpty(localized))
-                {
-                    return localized;
-                }
-            }
-        }
-        catch (Exception)
-        {
-        }
-
-        return recipe.createsItem.ToString();
+        return RecipeEvaluator.ItemNameOf(recipe.createsItem);
     }
 
     internal void Reset()
@@ -319,6 +321,11 @@ internal sealed class RecipeCatalog
 
 internal static class RecipeEvaluator
 {
+    private static readonly Dictionary<ItemId, string> itemLabels =
+        new Dictionary<ItemId, string>();
+    private static HashSet<ItemId> duplicateDisplayNames;
+    private static bool duplicateDisplayNamesScanned;
+
     internal static DiscoveryResult Evaluate(
         RecipeCatalog catalog,
         List<ItemSource> sources,
@@ -448,6 +455,33 @@ internal static class RecipeEvaluator
                         {
                             result.KnownRecipeByItem[itemId] = known;
                         }
+                    }
+                }
+            }
+        }
+
+        // Outside the pot, a known recipe that is already complete with the
+        // current context is more useful than previewing an incomplete
+        // undiscovered variant. It also stops a known dish from appearing as
+        // an undiscovered recipe just because another variant is missing.
+        if (!result.HasStagedIngredients)
+        {
+            foreach (RecipeInfo known in catalog.Known)
+            {
+                if (!IsComplete(known, totals))
+                {
+                    continue;
+                }
+
+                RecipeAvailability availability = GetAvailability(result, known);
+                foreach (ItemId itemId in known.ItemIds)
+                {
+                    if (!result.KnownCompleteRecipeByItem.TryGetValue(
+                            itemId, out RecipeInfo current) ||
+                        IsBetter(availability, known,
+                            result.Availability[current], current))
+                    {
+                        result.KnownCompleteRecipeByItem[itemId] = known;
                     }
                 }
             }
@@ -686,10 +720,11 @@ internal static class RecipeEvaluator
     }
 
     /// <summary>
-    /// Returns the best undiscovered recipe that uses this item. Complete
-    /// recipes win first; when <paramref name="includeIncomplete"/> is true,
-    /// the closest incomplete recipe is returned so the tooltip can list what
-    /// is still missing.
+    /// Returns the best recipe that uses this item. Complete undiscovered
+    /// recipes win first, then shopping hints. When <paramref name="includeIncomplete"/>
+    /// is true, a missing-recipe preview for a new dish wins over a complete
+    /// known recipe; a complete known recipe wins over an incomplete variant of
+    /// a dish the player already knows.
     /// </summary>
     internal static bool TryGetBestRecipeForItem(
         RecipeCatalog catalog,
@@ -744,10 +779,23 @@ internal static class RecipeEvaluator
             return true;
         }
 
+        RecipeInfo knownComplete = null;
+        RecipeAvailability knownCompleteAvailability = null;
+        bool hasKnownComplete = result.KnownCompleteRecipeByItem.TryGetValue(
+                itemId, out knownComplete) &&
+            result.Availability.TryGetValue(
+                knownComplete, out knownCompleteAvailability);
+
         if (!includeIncomplete || catalog == null ||
             !catalog.ByIngredient.TryGetValue(itemId, out List<RecipeInfo> candidates) ||
             candidates == null || candidates.Count == 0)
         {
+            if (hasKnownComplete)
+            {
+                recipe = knownComplete;
+                availability = knownCompleteAvailability;
+                return true;
+            }
             return false;
         }
 
@@ -771,12 +819,66 @@ internal static class RecipeEvaluator
 
         if (best == null)
         {
+            if (hasKnownComplete)
+            {
+                recipe = knownComplete;
+                availability = knownCompleteAvailability;
+                return true;
+            }
             return false;
+        }
+
+        // Prefer an undiscovered dish over a known one. Only when the closest
+        // missing-recipe hint is just another variant of an already known dish
+        // do we show the complete known recipe instead.
+        if (best.ProductKnown && hasKnownComplete)
+        {
+            if (TryGetKnownCompleteForProduct(
+                    result, itemId, best.ProductId,
+                    out RecipeInfo sameProductRecipe,
+                    out RecipeAvailability sameProductAvailability))
+            {
+                recipe = sameProductRecipe;
+                availability = sameProductAvailability;
+                return true;
+            }
+
+            recipe = knownComplete;
+            availability = knownCompleteAvailability;
+            return true;
         }
 
         recipe = best;
         availability = bestAvailability;
         return true;
+    }
+
+    private static bool TryGetKnownCompleteForProduct(
+        DiscoveryResult result,
+        ItemId itemId,
+        ItemId productId,
+        out RecipeInfo recipe,
+        out RecipeAvailability availability)
+    {
+        recipe = null;
+        availability = null;
+        foreach (RecipeInfo known in result.KnownCompleteRecipeByItem.Values)
+        {
+            if (known.ProductId != productId || !known.ItemIds.Contains(itemId))
+            {
+                continue;
+            }
+
+            RecipeAvailability knownAvailability = GetAvailability(result, known);
+            if (recipe == null ||
+                IsBetter(knownAvailability, known, availability, recipe))
+            {
+                recipe = known;
+                availability = knownAvailability;
+            }
+        }
+
+        return recipe != null;
     }
 
     private static RecipeAvailability GetAvailability(DiscoveryResult result, RecipeInfo recipe)
@@ -942,16 +1044,47 @@ internal static class RecipeEvaluator
 
     internal static string ItemNameOf(ItemId itemId)
     {
+        if (!itemId.IsValid)
+        {
+            return itemId.ToString();
+        }
+
+        if (itemLabels.TryGetValue(itemId, out string cached))
+        {
+            return cached;
+        }
+
+        string label = BuildItemName(itemId);
+        itemLabels[itemId] = label;
+        return label;
+    }
+
+    private static string BuildItemName(ItemId itemId)
+    {
         try
         {
             ItemDefinition definition = itemId.GetAsset();
             if (definition != null)
             {
-                if (!string.IsNullOrEmpty(definition.displayName))
+                string display = !string.IsNullOrEmpty(definition.displayName)
+                    ? definition.displayName.Trim()
+                    : definition.LocalizedDisplayName?.Trim();
+
+                if (string.IsNullOrEmpty(display))
                 {
-                    return definition.displayName;
+                    display = itemId.ToString();
                 }
-                return definition.LocalizedDisplayName;
+
+                if (IsDuplicateDisplayName(itemId))
+                {
+                    string qualifier = QualifierFor(definition.name, display);
+                    if (!string.IsNullOrEmpty(qualifier))
+                    {
+                        return display + " (" + qualifier + ")";
+                    }
+                }
+
+                return display;
             }
         }
         catch (Exception)
@@ -959,6 +1092,159 @@ internal static class RecipeEvaluator
         }
 
         return itemId.ToString();
+    }
+
+    private static bool IsDuplicateDisplayName(ItemId itemId)
+    {
+        EnsureDuplicateDisplayNames();
+        return duplicateDisplayNames != null &&
+            duplicateDisplayNames.Contains(itemId);
+    }
+
+    /// <summary>
+    /// Some items intentionally share a player-facing name, such as
+    /// Item_BottledWater and Item_MineralWater. Append the asset name when it
+    /// adds information so a recipe cannot ask for an unnamed "Bottled Water"
+    /// while the player is holding the other one.
+    /// </summary>
+    private static void EnsureDuplicateDisplayNames()
+    {
+        if (duplicateDisplayNamesScanned)
+        {
+            return;
+        }
+
+        AsyncAssetLoading assets = AsyncAssetLoading.Instance;
+        if (assets == null || assets.itemDatabase == null)
+        {
+            return;
+        }
+
+        List<ItemDefinition> definitions = assets.itemDatabase.GetRawList();
+        if (definitions == null || definitions.Count == 0)
+        {
+            return;
+        }
+
+        duplicateDisplayNamesScanned = true;
+        Dictionary<string, List<ItemId>> byDisplayName =
+            new Dictionary<string, List<ItemId>>(StringComparer.OrdinalIgnoreCase);
+        foreach (ItemDefinition definition in definitions)
+        {
+            if (definition == null || !definition.id.IsValid)
+            {
+                continue;
+            }
+
+            string display = !string.IsNullOrEmpty(definition.displayName)
+                ? definition.displayName.Trim()
+                : definition.LocalizedDisplayName?.Trim();
+            if (string.IsNullOrEmpty(display))
+            {
+                continue;
+            }
+
+            if (!byDisplayName.TryGetValue(display, out List<ItemId> ids))
+            {
+                ids = new List<ItemId>();
+                byDisplayName[display] = ids;
+            }
+            ids.Add(definition.id);
+        }
+
+        duplicateDisplayNames = new HashSet<ItemId>();
+        foreach (List<ItemId> ids in byDisplayName.Values)
+        {
+            if (ids.Count <= 1)
+            {
+                continue;
+            }
+
+            foreach (ItemId id in ids)
+            {
+                duplicateDisplayNames.Add(id);
+            }
+        }
+    }
+
+    private static string QualifierFor(string assetName, string displayName)
+    {
+        if (string.IsNullOrEmpty(assetName))
+        {
+            return null;
+        }
+
+        string value = assetName;
+        string[] prefixes =
+        {
+            "Item_", "Weapon_", "Attachment_", "Manual_Recipe_",
+            "Manual_", "Enchantment_", "Resource_"
+        };
+        foreach (string prefix in prefixes)
+        {
+            if (value.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+            {
+                value = value.Substring(prefix.Length);
+                break;
+            }
+        }
+
+        value = Humanize(value);
+        if (string.IsNullOrEmpty(value) ||
+            NormalizeName(value) == NormalizeName(displayName))
+        {
+            return null;
+        }
+
+        return value;
+    }
+
+    private static string Humanize(string value)
+    {
+        StringBuilder builder = new StringBuilder(value.Length + 8);
+        char previous = '\0';
+        foreach (char character in value)
+        {
+            if (character == '_' || character == '-')
+            {
+                if (builder.Length > 0 &&
+                    builder[builder.Length - 1] != ' ')
+                {
+                    builder.Append(' ');
+                }
+                previous = character;
+                continue;
+            }
+
+            if (char.IsUpper(character) && builder.Length > 0 &&
+                previous != ' ' && !char.IsUpper(previous))
+            {
+                builder.Append(' ');
+            }
+
+            builder.Append(character);
+            previous = character;
+        }
+
+        return builder.ToString().Trim();
+    }
+
+    private static string NormalizeName(string value)
+    {
+        if (string.IsNullOrEmpty(value))
+        {
+            return "";
+        }
+
+        StringBuilder builder = new StringBuilder(value.Length);
+        foreach (char character in value)
+        {
+            if (char.IsLetterOrDigit(character))
+            {
+                builder.Append(char.ToLowerInvariant(character));
+            }
+        }
+        return builder.ToString();
     }
 }
 

@@ -48,6 +48,12 @@ where the missing ingredients are stored.
   - every ingredient and required quantity,
   - whether the complete set is in the inventory,
   - which storage containers hold ingredients missing from the inventory.
+- When a known recipe is already complete from the current context, its guide
+  takes priority over an incomplete undiscovered variant of the same dish.
+- Unknown ingredient variants of a dish you already know are labelled
+  `UNDISCOVERED VARIANT` instead of `UNDISCOVERED RECIPE`.
+- Items that intentionally share a display name are disambiguated with their
+  asset name, for example `Bottled Water (Mineral Water)`.
 - Optional `ShowMissingOnHover` (on by default): hovering **any** ingredient of
   an undiscovered recipe shows the closest recipe and what is still needed to
   complete it, even when the player does not own every ingredient yet.
