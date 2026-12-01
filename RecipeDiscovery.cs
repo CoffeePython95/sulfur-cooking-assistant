@@ -40,12 +40,21 @@ internal sealed class IngredientAvailability
     {
         get
         {
-            int total = InInventory + InCookingStation + InVendor;
-            foreach (int amount in InBaseContainers.Values)
+            int total = InInventory + InCookingStation + InVendor + InBaseTotal;
+            foreach (int amount in InContainers.Values)
             {
                 total += amount;
             }
-            foreach (int amount in InContainers.Values)
+            return total;
+        }
+    }
+
+    internal int InBaseTotal
+    {
+        get
+        {
+            int total = 0;
+            foreach (int amount in InBaseContainers.Values)
             {
                 total += amount;
             }
@@ -1531,6 +1540,7 @@ internal static class RecipeContext
         {
             Name = label,
             IsInventory = false,
+            IsBase = true,
             Grid = grid
         };
 

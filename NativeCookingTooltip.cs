@@ -111,12 +111,9 @@ internal static class NativeCookingTooltip
                     : ingredient.VendorName) + " " + ingredient.InVendor;
             }
 
-            List<string> baseNames = new List<string>(ingredient.InBaseContainers.Keys);
-            baseNames.Sort(StringComparer.OrdinalIgnoreCase);
-            foreach (string baseName in baseNames)
+            if (ingredient.InBaseTotal > 0)
             {
-                line += ", Base: " + Safe(baseName) + " " +
-                    ingredient.InBaseContainers[baseName];
+                line += ", base " + ingredient.InBaseTotal;
             }
 
             List<string> containers = new List<string>(ingredient.InContainers.Keys);
