@@ -44,9 +44,10 @@ where the missing ingredients are stored.
   quest-outlined and can fall back to cooking outlines. Quest outlines take
   priority over all cooking outline states. Quantities still required by active
   quests are reserved; only excess copies count as cooking ingredients.
-- Hovering an outlined item turns that item and every other item in the same
-  recipe hot magenta, dims outlines for unrelated recipes, and appends a
-  cooking guide to the game's existing item tooltip with:
+- Hovering an item with a guide focuses the recipe currently shown in the
+  tooltip, including scrolled or known recipes. Matching outlined items turn hot
+  magenta, unrelated cooking outlines are dimmed, and quest outlines keep their
+  color. The cooking guide is appended to the game's existing item tooltip with:
   - the product and output quantity,
   - every ingredient and required quantity,
   - whether the complete set is in the inventory,
@@ -69,7 +70,9 @@ where the missing ingredients are stored.
   context. `Known - missing ingredients` shows compatible known recipes that
   still need something.
 - Known recipes appear by default only when no undiscovered recipe uses the
-  hovered item; middle-click can show them explicitly.
+  hovered item. This includes incomplete known recipes, so items whose only
+  recipes are already learned still show a guide. Middle-click can cycle
+  through known categories explicitly.
 - Items that intentionally share a display name are disambiguated with their
   asset name, for example `Bottled Water (Mineral Water)`.
 - Optional `ShowMissingOnHover` (on by default): hovering **any** ingredient of

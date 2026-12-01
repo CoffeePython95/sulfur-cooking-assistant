@@ -133,7 +133,7 @@ internal sealed class DiscoveryResult
         new Dictionary<ItemId, int>();
     internal Dictionary<ItemId, RecipeInfo> KnownRecipeByItem =
         new Dictionary<ItemId, RecipeInfo>();
-    internal Dictionary<ItemId, RecipeInfo> KnownCompleteRecipeByItem =
+    internal Dictionary<ItemId, RecipeInfo> KnownFallbackRecipeByItem =
         new Dictionary<ItemId, RecipeInfo>();
     internal HashSet<ItemId> VendorKnownItemIds = new HashSet<ItemId>();
     internal Dictionary<ItemId, int> VendorKnownLimits =
@@ -460,27 +460,22 @@ internal static class RecipeEvaluator
             }
         }
 
-        // Complete known recipes are a fallback for items that are not part of
-        // any undiscovered recipe. Unlearned variants count as undiscovered
-        // recipes in their own right and keep priority.
+        // Known recipes are a fallback for items that are not part of any
+        // undiscovered recipe. Incomplete known recipes are included so items
+        // whose only recipes are already learned still show a guide.
         if (!result.HasStagedIngredients)
         {
             foreach (RecipeInfo known in catalog.Known)
             {
-                if (!IsComplete(known, totals))
-                {
-                    continue;
-                }
-
                 RecipeAvailability availability = GetAvailability(result, known);
                 foreach (ItemId itemId in known.ItemIds)
                 {
-                    if (!result.KnownCompleteRecipeByItem.TryGetValue(
+                    if (!result.KnownFallbackRecipeByItem.TryGetValue(
                             itemId, out RecipeInfo current) ||
                         IsBetter(availability, known,
                             result.Availability[current], current))
                     {
-                        result.KnownCompleteRecipeByItem[itemId] = known;
+                        result.KnownFallbackRecipeByItem[itemId] = known;
                     }
                 }
             }
@@ -722,7 +717,7 @@ internal static class RecipeEvaluator
     /// Returns the best recipe that uses this item. Complete undiscovered
     /// recipes win first. When <paramref name="includeIncomplete"/> is true,
     /// incomplete undiscovered recipes, including unlearned variants, come
-    /// next, followed by shopping hints and finally complete known recipes.
+    /// next, followed by shopping hints and finally known recipes.
     /// </summary>
     internal static bool TryGetBestRecipeForItem(
         RecipeCatalog catalog,
@@ -768,12 +763,12 @@ internal static class RecipeEvaluator
             return true;
         }
 
-        RecipeInfo knownComplete = null;
-        RecipeAvailability knownCompleteAvailability = null;
-        bool hasKnownComplete = result.KnownCompleteRecipeByItem.TryGetValue(
-                itemId, out knownComplete) &&
+        RecipeInfo knownFallback = null;
+        RecipeAvailability knownFallbackAvailability = null;
+        bool hasKnownFallback = result.KnownFallbackRecipeByItem.TryGetValue(
+                itemId, out knownFallback) &&
             result.Availability.TryGetValue(
-                knownComplete, out knownCompleteAvailability);
+                knownFallback, out knownFallbackAvailability);
 
         // Every unlearned recipe counts as undiscovered, including ingredient
         // variants of a dish the player already knows.
@@ -816,10 +811,10 @@ internal static class RecipeEvaluator
             return true;
         }
 
-        if (hasKnownComplete)
+        if (hasKnownFallback)
         {
-            recipe = knownComplete;
-            availability = knownCompleteAvailability;
+            recipe = knownFallback;
+            availability = knownFallbackAvailability;
             return true;
         }
 

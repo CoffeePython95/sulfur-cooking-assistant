@@ -27,6 +27,7 @@ internal sealed class CookingAssistantController : MonoBehaviour
         new Dictionary<ItemId, Dictionary<string, int>>();
     private bool showBaseLocations;
     private InventoryItem lastHovered;
+    private RecipeInfo lastHoverRecipe;
     private string preferredActiveRecipeName;
     private ItemDescription tooltipDescription;
     private InventoryItem tooltipInventoryItem;
@@ -174,6 +175,7 @@ internal sealed class CookingAssistantController : MonoBehaviour
     {
         evaluation = null;
         lastHovered = null;
+        lastHoverRecipe = null;
         scrolledRecipe = null;
         recipeMode = RecipeChoiceCategory.Unknown;
 
@@ -232,6 +234,7 @@ internal sealed class CookingAssistantController : MonoBehaviour
         InventoryItem hovered = ui.InventoryUI.hoveredOrNavigatedInventoryItem;
         bool bright = false;
         bool hint = false;
+        RecipeInfo hoverRecipe = null;
         if (hovered != null && hovered.itemDefinition != null)
         {
             ItemGrid containing = hovered.ContainingGrid;
@@ -250,35 +253,34 @@ internal sealed class CookingAssistantController : MonoBehaviour
             bright = visible && !quest && evaluation.OutlinedItemIds.Contains(itemId);
             hint = visible && !quest && !bright &&
                 evaluation.HintItemIds.Contains(itemId);
+
+            if (visible)
+            {
+                TryGetRecipeForTooltip(itemId, out hoverRecipe, out _);
+            }
         }
 
-        if (!bright && !hint)
+        if (!bright && !hint && hoverRecipe == null)
         {
             hovered = null;
         }
 
-        if (hovered == lastHovered)
+        if (hovered == lastHovered && hoverRecipe == lastHoverRecipe)
         {
             return;
         }
 
         lastHovered = hovered;
+        lastHoverRecipe = hoverRecipe;
         if (hovered == null)
         {
             outlines.ApplyHover(null);
             return;
         }
 
-        ItemId hoveredId = hovered.itemDefinition.id;
-        if (bright &&
-            evaluation.BestRecipeByItem.TryGetValue(hoveredId, out RecipeInfo recipe))
+        if (hoverRecipe != null)
         {
-            outlines.ApplyHover(recipe);
-        }
-        else if (hint &&
-                 evaluation.HintRecipeByItem.TryGetValue(hoveredId, out recipe))
-        {
-            outlines.ApplyHover(recipe);
+            outlines.ApplyHover(hoverRecipe);
         }
         else
         {
@@ -766,6 +768,7 @@ internal sealed class CookingAssistantController : MonoBehaviour
         baseLocations.Clear();
         showBaseLocations = false;
         lastHovered = null;
+        lastHoverRecipe = null;
         ClearTooltipContext();
     }
 
