@@ -10,6 +10,13 @@ using UnityEngine;
 
 namespace SulfurCookingAssistant;
 
+internal enum RecipeChoiceCategory
+{
+    Unknown,
+    KnownMakeable,
+    KnownMissing
+}
+
 internal sealed class RecipeInfo
 {
     internal RecipeData Recipe;
@@ -109,6 +116,7 @@ internal sealed class DiscoveryResult
     internal Dictionary<RecipeInfo, RecipeAvailability> Availability =
         new Dictionary<RecipeInfo, RecipeAvailability>();
     internal List<ItemSource> Sources = new List<ItemSource>();
+    internal ItemSource StagedSource;
     internal RecipeInfo ActiveRecipe;
     internal bool HasStagedIngredients;
     internal HashSet<ItemId> HintItemIds = new HashSet<ItemId>();
@@ -371,6 +379,7 @@ internal static class RecipeEvaluator
         if (staged != null)
         {
             result.HasStagedIngredients = true;
+            result.StagedSource = staged;
             List<RecipeInfo> compatible = FindCompatibleRecipes(catalog, staged);
             result.OutlinedItemIds.Clear();
             result.BestRecipeByItem.Clear();
@@ -831,8 +840,7 @@ internal static class RecipeEvaluator
         RecipeCatalog catalog,
         DiscoveryResult result,
         ItemId itemId,
-        bool knownOnly,
-        bool includeIncomplete)
+        RecipeChoiceCategory category)
     {
         List<RecipeInfo> choices = new List<RecipeInfo>();
         if (catalog == null || result == null || !itemId.IsValid)
@@ -840,37 +848,57 @@ internal static class RecipeEvaluator
             return choices;
         }
 
-        if (knownOnly)
+        ItemSource staged = result.HasStagedIngredients
+            ? result.StagedSource
+            : null;
+
+        if (category == RecipeChoiceCategory.Unknown)
+        {
+            if (catalog.ByIngredient.TryGetValue(
+                    itemId, out List<RecipeInfo> candidates) &&
+                candidates != null)
+            {
+                foreach (RecipeInfo candidate in candidates)
+                {
+                    if (staged != null && !MatchesStaged(candidate, staged))
+                    {
+                        continue;
+                    }
+
+                    if (GetAvailability(result, candidate) != null)
+                    {
+                        choices.Add(candidate);
+                    }
+                }
+            }
+        }
+        else
         {
             foreach (RecipeInfo known in catalog.Known)
             {
-                if (!known.ItemIds.Contains(itemId))
+                if (!known.ItemIds.Contains(itemId) ||
+                    (staged != null && !MatchesStaged(known, staged)))
                 {
                     continue;
                 }
 
                 RecipeAvailability availability = GetAvailability(result, known);
-                if (availability != null)
-                {
-                    choices.Add(known);
-                }
-            }
-        }
-        else if (catalog.ByIngredient.TryGetValue(
-                     itemId, out List<RecipeInfo> candidates) &&
-                 candidates != null)
-        {
-            foreach (RecipeInfo candidate in candidates)
-            {
-                RecipeAvailability availability = GetAvailability(result, candidate);
-                if (availability == null ||
-                    (!includeIncomplete &&
-                     availability.MissingCompletelyUnits > 0))
+                if (availability == null)
                 {
                     continue;
                 }
 
-                choices.Add(candidate);
+                bool makeable = availability.MissingCompletelyUnits == 0;
+                if (category == RecipeChoiceCategory.KnownMakeable && !makeable)
+                {
+                    continue;
+                }
+                if (category == RecipeChoiceCategory.KnownMissing && makeable)
+                {
+                    continue;
+                }
+
+                choices.Add(known);
             }
         }
 

@@ -27,7 +27,7 @@ internal sealed class CookingAssistantController : MonoBehaviour
     private ItemId tooltipItemId;
     private RecipeInfo tooltipRecipe;
     private RecipeInfo scrolledRecipe;
-    private bool knownRecipeMode;
+    private RecipeChoiceCategory recipeMode = RecipeChoiceCategory.Unknown;
     private float nextRecipeScrollTime;
     private bool dirty = true;
     private bool wasOpen;
@@ -169,7 +169,7 @@ internal sealed class CookingAssistantController : MonoBehaviour
         evaluation = null;
         lastHovered = null;
         scrolledRecipe = null;
-        knownRecipeMode = false;
+        recipeMode = RecipeChoiceCategory.Unknown;
 
         AsyncAssetLoading assets = AsyncAssetLoading.Instance;
         if (assets == null || assets.recipeDatabase == null)
@@ -296,7 +296,7 @@ internal sealed class CookingAssistantController : MonoBehaviour
             tooltipInventoryItem = inventoryItem;
             tooltipItemId = itemId;
             scrolledRecipe = null;
-            knownRecipeMode = false;
+            recipeMode = ModeForRecipe(recipe);
             nextRecipeScrollTime = 0f;
         }
 
@@ -304,8 +304,23 @@ internal sealed class CookingAssistantController : MonoBehaviour
         if (recipe == null)
         {
             scrolledRecipe = null;
-            knownRecipeMode = false;
+            recipeMode = RecipeChoiceCategory.Unknown;
         }
+    }
+
+    private RecipeChoiceCategory ModeForRecipe(RecipeInfo recipe)
+    {
+        if (recipe == null || !recipe.IsKnown || evaluation == null)
+        {
+            return RecipeChoiceCategory.Unknown;
+        }
+
+        RecipeAvailability availability =
+            RecipeEvaluator.GetAvailabilityFor(evaluation, recipe);
+        return availability != null &&
+            availability.MissingCompletelyUnits > 0
+            ? RecipeChoiceCategory.KnownMissing
+            : RecipeChoiceCategory.KnownMakeable;
     }
 
     private void UpdateRecipeTooltip()
@@ -392,19 +407,30 @@ internal sealed class CookingAssistantController : MonoBehaviour
             return;
         }
 
-        bool targetKnown = !knownRecipeMode;
-        List<RecipeInfo> target = RecipeEvaluator.BuildRecipeChoices(
-            catalog, evaluation, tooltipItemId, targetKnown,
-            includeIncomplete: true);
-        Plugin.Log.LogInfo("Recipe toggle: " + tooltipItemId + " -> " +
-            (targetKnown ? "known" : "unknown") + " (" + target.Count +
-            " choices).");
-        if (target.Count == 0)
+        RecipeChoiceCategory start = recipeMode;
+        RecipeChoiceCategory targetMode = start;
+        List<RecipeInfo> target = null;
+
+        for (int i = 0; i < 3; i++)
+        {
+            targetMode = NextRecipeMode(targetMode);
+            target = BuildModeChoices(targetMode);
+            if (target.Count > 0)
+            {
+                break;
+            }
+        }
+
+        Plugin.Log.LogInfo("Recipe toggle: " + tooltipItemId + " " +
+            start + " -> " + targetMode + " (" +
+            (target != null ? target.Count : 0) + " choices).");
+
+        if (target == null || target.Count == 0 || targetMode == start)
         {
             return;
         }
 
-        knownRecipeMode = targetKnown;
+        recipeMode = targetMode;
         RecipeInfo next = target.Contains(tooltipRecipe)
             ? tooltipRecipe
             : target[0];
@@ -418,19 +444,35 @@ internal sealed class CookingAssistantController : MonoBehaviour
             return new List<RecipeInfo>();
         }
 
-        List<RecipeInfo> unknown = RecipeEvaluator.BuildRecipeChoices(
-            catalog, evaluation, tooltipItemId, knownOnly: false,
-            includeIncomplete: true);
-        List<RecipeInfo> known = RecipeEvaluator.BuildRecipeChoices(
-            catalog, evaluation, tooltipItemId, knownOnly: true,
-            includeIncomplete: false);
-
-        if (knownRecipeMode)
+        List<RecipeInfo> choices = BuildModeChoices(recipeMode);
+        if (choices.Count > 0 || recipeMode != RecipeChoiceCategory.Unknown)
         {
-            return known.Count > 0 ? known : unknown;
+            return choices;
         }
 
-        return unknown.Count > 0 ? unknown : known;
+        choices = BuildModeChoices(RecipeChoiceCategory.KnownMakeable);
+        return choices.Count > 0
+            ? choices
+            : BuildModeChoices(RecipeChoiceCategory.KnownMissing);
+    }
+
+    private List<RecipeInfo> BuildModeChoices(RecipeChoiceCategory mode)
+    {
+        return RecipeEvaluator.BuildRecipeChoices(
+            catalog, evaluation, tooltipItemId, mode);
+    }
+
+    private static RecipeChoiceCategory NextRecipeMode(RecipeChoiceCategory mode)
+    {
+        switch (mode)
+        {
+            case RecipeChoiceCategory.Unknown:
+                return RecipeChoiceCategory.KnownMakeable;
+            case RecipeChoiceCategory.KnownMakeable:
+                return RecipeChoiceCategory.KnownMissing;
+            default:
+                return RecipeChoiceCategory.Unknown;
+        }
     }
 
     private void SelectTooltipRecipe(RecipeInfo recipe)
@@ -702,7 +744,7 @@ internal sealed class CookingAssistantController : MonoBehaviour
         tooltipItemId = ItemId.None;
         tooltipRecipe = null;
         scrolledRecipe = null;
-        knownRecipeMode = false;
+        recipeMode = RecipeChoiceCategory.Unknown;
         nextRecipeScrollTime = 0f;
     }
 
