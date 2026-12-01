@@ -852,8 +852,7 @@ internal static class RecipeEvaluator
                 }
 
                 RecipeAvailability availability = GetAvailability(result, known);
-                if (availability != null &&
-                    availability.MissingCompletelyUnits == 0)
+                if (availability != null)
                 {
                     choices.Add(known);
                 }

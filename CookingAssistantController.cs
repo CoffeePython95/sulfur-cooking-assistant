@@ -438,10 +438,16 @@ internal sealed class CookingAssistantController : MonoBehaviour
 
     private void RefreshTooltip()
     {
-        if (tooltipDescription != null && tooltipInventoryItem != null)
+        if (tooltipDescription == null || tooltipInventoryItem == null)
         {
-            tooltipDescription.Setup(tooltipInventoryItem);
+            return;
         }
+
+        // Setup alone appends to the pooled description rows. Hide first so
+        // OnDisable clears the previous recipe, then rebuild and show again.
+        tooltipDescription.Hide();
+        tooltipDescription.Setup(tooltipInventoryItem);
+        tooltipDescription.Show();
     }
 
     private bool IsHoveringTooltipItem()

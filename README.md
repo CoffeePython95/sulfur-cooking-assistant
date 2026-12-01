@@ -56,7 +56,8 @@ where the missing ingredients are stored.
 - Every unlearned recipe variant is treated as its own undiscovered recipe and
   takes priority over known recipes, even when ingredients are still missing.
 - Scroll over a cooking guide to cycle through other recipes for the hovered
-  item. Middle-click toggles between undiscovered and known recipes.
+  item. Middle-click toggles between undiscovered and known recipes. Known mode
+  includes known recipes even when some ingredients are still missing.
 - Known recipes appear by default only when no undiscovered recipe uses the
   hovered item; middle-click can show them explicitly.
 - Items that intentionally share a display name are disambiguated with their
