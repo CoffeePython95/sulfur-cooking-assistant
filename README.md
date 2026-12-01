@@ -48,8 +48,8 @@ where the missing ingredients are stored.
   - every ingredient and required quantity,
   - whether the complete set is in the inventory,
   - which storage containers hold ingredients missing from the inventory.
-- Ingredient lines show the total stored in base storage as `base N`, with a
-  per-container `In base:` breakdown below.
+- Ingredient lines show the combined amount stored in base storage as
+  `in base N`, without listing individual base containers.
 - When a known recipe is already complete from the current context, its guide
   takes priority over an incomplete undiscovered variant of the same dish.
 - Unknown ingredient variants of a dish you already know are labelled

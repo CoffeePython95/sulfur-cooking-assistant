@@ -113,7 +113,7 @@ internal static class NativeCookingTooltip
 
             if (ingredient.InBaseTotal > 0)
             {
-                line += ", base " + ingredient.InBaseTotal;
+                line += ", in base " + ingredient.InBaseTotal;
             }
 
             List<string> containers = new List<string>(ingredient.InContainers.Keys);
@@ -145,7 +145,6 @@ internal static class NativeCookingTooltip
         List<string> vendor = new List<string>();
         string vendorName = null;
         Dictionary<string, List<string>> byContainer = new Dictionary<string, List<string>>();
-        Dictionary<string, List<string>> byBase = new Dictionary<string, List<string>>();
         foreach (IngredientAvailability ingredient in availability.Ingredients)
         {
             if (ingredient.MissingCompletely > 0)
@@ -173,16 +172,6 @@ internal static class NativeCookingTooltip
                 {
                     items = new List<string>();
                     byContainer[pair.Key] = items;
-                }
-                items.Add(Safe(ingredient.Name) + " x" + pair.Value);
-            }
-
-            foreach (KeyValuePair<string, int> pair in ingredient.InBaseContainers)
-            {
-                if (!byBase.TryGetValue(pair.Key, out List<string> items))
-                {
-                    items = new List<string>();
-                    byBase[pair.Key] = items;
                 }
                 items.Add(Safe(ingredient.Name) + " x" + pair.Value);
             }
@@ -216,26 +205,6 @@ internal static class NativeCookingTooltip
                 ":</color> " + string.Join(", ", vendor.ToArray()));
         }
 
-        if (byBase.Count > 0)
-        {
-            List<string> baseContainerNames = new List<string>(byBase.Keys);
-            baseContainerNames.Sort(StringComparer.OrdinalIgnoreCase);
-            List<string> parts = new List<string>();
-            foreach (string baseName in baseContainerNames)
-            {
-                parts.Add(Safe(baseName) + ": " +
-                    string.Join(", ", byBase[baseName].ToArray()));
-            }
-
-            string label = missing.Count > 0 || staged.Count > 0 ||
-                vendor.Count > 0 || byContainer.Count > 0
-                ? "Also in base:"
-                : "In base:";
-            AddRow(description, addRow,
-                "<color=#7FC8FF>" + label + "</color> " +
-                string.Join("; ", parts.ToArray()));
-        }
-
         if (byContainer.Count > 0)
         {
             List<string> containerNames = new List<string>(byContainer.Keys);
@@ -247,7 +216,7 @@ internal static class NativeCookingTooltip
             }
 
             string label = missing.Count > 0 || staged.Count > 0 ||
-                vendor.Count > 0 || byBase.Count > 0
+                vendor.Count > 0
                 ? "Also in storage:"
                 : "All ingredients are owned, but in storage:";
             AddRow(description, addRow,
@@ -255,10 +224,10 @@ internal static class NativeCookingTooltip
         }
 
         if (missing.Count == 0 && staged.Count == 0 && vendor.Count == 0 &&
-            byContainer.Count == 0 && byBase.Count == 0)
+            byContainer.Count == 0)
         {
             AddRow(description, addRow,
-                "<color=#FF8A66>Some ingredients are still missing.</color>");
+                "<color=#7FC8FF>Remaining ingredients are in base storage.</color>");
         }
     }
 
