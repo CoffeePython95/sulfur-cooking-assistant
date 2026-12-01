@@ -36,7 +36,7 @@ where the missing ingredients are stored.
   inventory grid, plus equipped quick-use/gadget slots in the paperdoll and HUD.
 - Away from the base, shows a dim cyan outline for items that would complete
   an unknown recipe using ingredients stored in base storage. The guide labels
-  those ingredients as `In base`.
+  those ingredients with their combined base amount as `in base N`.
 - Items wanted by an active NPC quest get a muted olive-green outline. Quest
   outlines take priority over all cooking outline states. Quantities still
   required by active quests are reserved; only excess copies count as cooking
@@ -107,9 +107,9 @@ copy, or `-GameDir`/`SULFUR_DIR` for a non-default install.
   localized.
 - Only player storage grids are treated as containers. Generic world loot
   chests do not open a storage grid and are not recipe sources.
-- Closed base stashes contribute ingredients to recipe completion and tooltip
-  container names, but their items are not outlined because their grid is not
-  visible.
+- Closed base stashes contribute ingredients and their combined `in base N`
+  amount to recipe completion, but their items are not outlined because their
+  grid is not visible.
 - Items staged in an open cooking station are counted for recipe recognition,
   appear in the cooking guide as `In cooking station`, and are outlined with
   the rest of the focused recipe when they are part of that undiscovered
