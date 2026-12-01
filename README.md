@@ -13,14 +13,13 @@ where the missing ingredients are stored.
   currently open storage container (on a mission).
 - While a cooking station is open, ingredients placed in its pot/stove grid
   count as staged, matching the game's own recipe check.
-  Once ingredients are in the pot, only the active undiscovered recipe's
-  ingredients are outlined. Other recipes with different ingredient sets are
-  not highlighted. As more parts are added, recipes that no longer fit the pot
-  contents are dropped. An active recipe produces outlines only when all its
-  required ingredients are available in the current context; otherwise the
-  tooltip still shows what is missing, but no outlines are drawn. Backpack and
-  storage outlines are capped at the quantity still needed after counting the
-  pot, so extra copies are not outlined.
+  Once ingredients are in the pot, the active undiscovered recipe's remaining
+  ingredients stay outlined as they are added one by one, even when some are
+  still missing. Other recipes with different ingredient sets are not
+  highlighted. As more parts are added, recipes that no longer fit the pot
+  contents are dropped. Backpack and storage outlines are capped at the
+  quantity still needed after counting the pot, so extra copies are not
+  outlined.
   Quest outlines are also restricted to the active pot recipe while the pot
   contains ingredients; unrelated quest items are not outlined.
 - Known dishes compatible with the pot contents get a second dim gray outline

@@ -391,31 +391,26 @@ internal static class RecipeEvaluator
             if (active != null)
             {
                 result.ActiveRecipe = active;
-                RecipeAvailability activeAvailability =
-                    GetAvailability(result, active);
 
-                // Only outline a pot recipe that can actually be completed
-                // from the current context. Incomplete recipes still appear in
-                // the tooltip so the player can see what is missing.
-                if (activeAvailability.MissingCompletelyUnits == 0)
+                // Keep outlining the active recipe while ingredients are
+                // added one by one. Missing ingredients still appear in the
+                // tooltip, but the owned remaining ingredients stay outlined.
+                foreach (ItemId itemId in active.ItemIds)
                 {
-                    foreach (ItemId itemId in active.ItemIds)
-                    {
-                        result.OutlinedItemIds.Add(itemId);
-                        result.BestRecipeByItem[itemId] = active;
-                    }
+                    result.OutlinedItemIds.Add(itemId);
+                    result.BestRecipeByItem[itemId] = active;
+                }
 
-                    // Only the amount still missing from the pot should be
-                    // outlined in the backpack/storage. Extra copies are not
-                    // part of the current recipe.
-                    foreach (IngredientDefinition requirement in active.Required)
-                    {
-                        int required = Mathf.Max(1, requirement.quantity);
-                        staged.Counts.TryGetValue(requirement.item,
-                            out int stagedCount);
-                        result.OutlineLimits[requirement.item] =
-                            Mathf.Max(0, required - stagedCount);
-                    }
+                // Only the amount still missing from the pot should be
+                // outlined in the backpack/storage. Extra copies are not part
+                // of the current recipe.
+                foreach (IngredientDefinition requirement in active.Required)
+                {
+                    int required = Mathf.Max(1, requirement.quantity);
+                    staged.Counts.TryGetValue(requirement.item,
+                        out int stagedCount);
+                    result.OutlineLimits[requirement.item] =
+                        Mathf.Max(0, required - stagedCount);
                 }
             }
 
