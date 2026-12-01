@@ -23,10 +23,11 @@ where the missing ingredients are stored.
   pot, so extra copies are not outlined.
   Quest outlines are also restricted to the active pot recipe while the pot
   contains ingredients; unrelated quest items are not outlined.
-- Known dishes that can still be completed with the pot contents get a second
-  dim gray outline for the remaining ingredients. Unknown-recipe outlines keep
-  priority. Hovering one of those known-dish ingredients labels the guide as a
-  known recipe instead of an undiscovered one.
+- Known dishes compatible with the pot contents get a second dim gray outline
+  for their remaining ingredients, even when some of those ingredients are not
+  owned yet. Unknown-recipe outlines keep priority. Hovering one of those
+  known-dish ingredients labels the guide as a known recipe instead of an
+  undiscovered one.
 - While a shopkeeper menu is open, including mission vendors, the shopkeeper's
   stock is used as a vendor source for possible recipes and vendor items are
   outlined in the shop grid. This includes dim known-dish shopping hints for

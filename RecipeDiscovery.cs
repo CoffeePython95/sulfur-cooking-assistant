@@ -409,11 +409,11 @@ internal static class RecipeEvaluator
             }
 
             // Known dishes that are also compatible with the pot get a second,
-            // dimmer hint tier for the ingredients still needed.
+            // dimmer hint tier for the ingredients still needed. They remain
+            // visible even if some of those ingredients are not owned yet.
             foreach (RecipeInfo known in catalog.Known)
             {
-                if (!MatchesStaged(known, staged) ||
-                    !IsComplete(known, totals))
+                if (!MatchesStaged(known, staged))
                 {
                     continue;
                 }
