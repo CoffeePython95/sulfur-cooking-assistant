@@ -25,26 +25,43 @@ internal static class NativeCookingTooltipPatch
             return;
         }
 
-        if (Plugin.ShowTooltips.Value)
+        CookingAssistantController controller = CookingAssistantController.Instance;
+        ItemId itemId = inventoryItem.itemDefinition.id;
+        bool guideShown = false;
+
+        if (Plugin.ShowTooltips.Value && controller != null)
         {
-            CookingAssistantController controller = CookingAssistantController.Instance;
-            if (controller != null)
+            try
             {
-                try
+                if (controller.TryGetRecipeForTooltip(
+                        itemId,
+                        out RecipeInfo recipe,
+                        out RecipeAvailability availability))
                 {
-                    if (controller.TryGetRecipeForTooltip(
-                            inventoryItem.itemDefinition.id,
-                            out RecipeInfo recipe,
-                            out RecipeAvailability availability))
-                    {
-                        NativeCookingTooltip.Append(__instance, recipe, availability);
-                    }
+                    NativeCookingTooltip.Append(__instance, recipe, availability);
+                    guideShown = true;
                 }
-                catch (Exception ex)
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log.LogWarning(
+                    "Could not append the cooking guide to the item tooltip: " + ex);
+            }
+        }
+
+        if (!guideShown && Plugin.ShowBaseCount.Value && controller != null)
+        {
+            try
+            {
+                if (controller.TryGetBaseCount(itemId, out int baseCount))
                 {
-                    Plugin.Log.LogWarning(
-                        "Could not append the cooking guide to the item tooltip: " + ex);
+                    NativeCookingTooltip.AppendBaseCount(__instance, baseCount);
                 }
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log.LogWarning(
+                    "Could not append the base count to the item tooltip: " + ex);
             }
         }
 
@@ -57,6 +74,23 @@ internal static class NativeCookingTooltip
 {
     private static MethodInfo addDescriptionText;
     private static bool methodSearched;
+
+    internal static void AppendBaseCount(ItemDescription description, int count)
+    {
+        if (count <= 0)
+        {
+            return;
+        }
+
+        MethodInfo addRow = GetAddMethod();
+        if (addRow == null)
+        {
+            return;
+        }
+
+        AddRow(description, addRow,
+            "<color=#7FC8FF>In base: " + count + "</color>");
+    }
 
     internal static void Append(
         ItemDescription description,
@@ -99,7 +133,7 @@ internal static class NativeCookingTooltip
                     : ingredient.VendorName) + " " + ingredient.InVendor;
             }
 
-            if (ingredient.InBaseTotal > 0)
+            if (Plugin.ShowBaseCount.Value && ingredient.InBaseTotal > 0)
             {
                 line += ", in base " + ingredient.InBaseTotal;
             }
@@ -211,7 +245,8 @@ internal static class NativeCookingTooltip
                 "<color=#E0BE55>" + label + "</color> " + string.Join("; ", parts.ToArray()));
         }
 
-        if (missing.Count == 0 && staged.Count == 0 && vendor.Count == 0 &&
+        if (Plugin.ShowBaseCount.Value &&
+            missing.Count == 0 && staged.Count == 0 && vendor.Count == 0 &&
             byContainer.Count == 0)
         {
             AddRow(description, addRow,

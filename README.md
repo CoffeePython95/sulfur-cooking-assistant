@@ -50,6 +50,8 @@ where the missing ingredients are stored.
   - which storage containers hold ingredients missing from the inventory.
 - Ingredient lines show the combined amount stored in base storage as
   `in base N`, without listing individual base containers.
+- Item tooltips without a cooking guide show a separate `In base: N` row. This
+  works for any item with copies in base storage.
 - Every unlearned recipe variant is treated as its own undiscovered recipe and
   takes priority over known recipes.
 - Known recipes appear only when no undiscovered recipe uses the hovered item.
@@ -99,6 +101,7 @@ copy, or `-GameDir`/`SULFUR_DIR` for a non-default install.
 | General | Enabled | true | Enable recipe discovery outlines. |
 | General | ShowTooltips | true | Append cooking-guide rows to the game's own item tooltip. |
 | General | ShowMissingOnHover | true | Also preview an undiscovered recipe and its missing ingredients when hovering an ingredient that is not outlined. |
+| General | ShowBaseCount | true | Show how many copies of the hovered item are stored in base storage. |
 
 ## Limitations
 

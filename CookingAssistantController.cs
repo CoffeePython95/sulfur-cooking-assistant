@@ -16,6 +16,8 @@ internal sealed class CookingAssistantController : MonoBehaviour
     private readonly RecipeOutlineRenderer outlines = new RecipeOutlineRenderer();
 
     private DiscoveryResult evaluation;
+    private readonly Dictionary<ItemId, int> baseCounts =
+        new Dictionary<ItemId, int>();
     private InventoryItem lastHovered;
     private string preferredActiveRecipeName;
     private bool dirty = true;
@@ -173,6 +175,13 @@ internal sealed class CookingAssistantController : MonoBehaviour
         {
             baseHints = RecipeContext.BuildBaseHintSources();
         }
+
+        // Keep the raw base totals for tooltips. Quest reservations and vendor
+        // stock only affect cooking availability, not what is physically stored.
+        baseCounts.Clear();
+        RecipeContext.AddBaseCounts(baseCounts, sources);
+        RecipeContext.AddBaseCounts(baseCounts, baseHints);
+
         Dictionary<ItemId, int> questRequirements = BuildQuestRequirements();
         sources = RecipeContext.ApplyQuestReservations(sources, questRequirements);
 
@@ -253,6 +262,13 @@ internal sealed class CookingAssistantController : MonoBehaviour
         {
             outlines.ApplyHover(null);
         }
+    }
+
+    internal bool TryGetBaseCount(ItemId itemId, out int count)
+    {
+        count = 0;
+        return itemId.IsValid && baseCounts.TryGetValue(itemId, out count) &&
+            count > 0;
     }
 
     /// <summary>
@@ -380,6 +396,7 @@ internal sealed class CookingAssistantController : MonoBehaviour
     {
         outlines.Clear();
         evaluation = null;
+        baseCounts.Clear();
         lastHovered = null;
     }
 

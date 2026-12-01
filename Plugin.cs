@@ -12,13 +12,14 @@ public sealed class Plugin : BaseUnityPlugin
 {
     public const string Guid = "sulfur.cooking_assistant";
     public const string Name = "Sulfur Cooking Assistant";
-    public const string Version = "1.0.22";
+    public const string Version = "1.0.23";
 
     internal static ManualLogSource Log { get; private set; }
 
     internal static ConfigEntry<bool> Enabled;
     internal static ConfigEntry<bool> ShowTooltips;
     internal static ConfigEntry<bool> ShowMissingOnHover;
+    internal static ConfigEntry<bool> ShowBaseCount;
 
     private Harmony harmony;
 
@@ -32,6 +33,8 @@ public sealed class Plugin : BaseUnityPlugin
             "Append cooking-guide details to the game's own item tooltip.");
         ShowMissingOnHover = Config.Bind("General", "ShowMissingOnHover", true,
             "Also show an undiscovered recipe and its missing ingredients when hovering an ingredient that is not outlined yet.");
+        ShowBaseCount = Config.Bind("General", "ShowBaseCount", true,
+            "Show how many of the hovered item are stored in base storage.");
 
         if (!Enabled.Value)
         {

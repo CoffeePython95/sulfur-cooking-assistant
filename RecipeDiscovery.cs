@@ -1314,6 +1314,36 @@ internal static class RecipeContext
         return adjusted;
     }
 
+    internal static void AddBaseCounts(
+        Dictionary<ItemId, int> totals,
+        List<ItemSource> sources)
+    {
+        if (totals == null || sources == null)
+        {
+            return;
+        }
+
+        foreach (ItemSource source in sources)
+        {
+            if (!source.IsBase)
+            {
+                continue;
+            }
+
+            foreach (KeyValuePair<ItemId, int> pair in source.Counts)
+            {
+                if (totals.TryGetValue(pair.Key, out int current))
+                {
+                    totals[pair.Key] = current + pair.Value;
+                }
+                else
+                {
+                    totals[pair.Key] = pair.Value;
+                }
+            }
+        }
+    }
+
     internal static List<ItemSource> BuildBaseHintSources()
     {
         List<ItemSource> sources = new List<ItemSource>();
