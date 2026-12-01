@@ -394,6 +394,37 @@ internal sealed class RecipeOutlineRenderer
         return true;
     }
 
+    private static int CompareQuestPriority(
+        DiscoveryResult result,
+        InventoryItem a,
+        InventoryItem b)
+    {
+        bool aQuest = a != null && a.itemDefinition != null &&
+            result.QuestItemIds.Contains(a.itemDefinition.id);
+        bool bQuest = b != null && b.itemDefinition != null &&
+            result.QuestItemIds.Contains(b.itemDefinition.id);
+        if (aQuest != bQuest)
+        {
+            return aQuest ? -1 : 1;
+        }
+        if (!aQuest)
+        {
+            return 0;
+        }
+
+        Vector2Int aPosition = a.gridPosition;
+        Vector2Int bPosition = b.gridPosition;
+        if (aPosition.x != bPosition.x)
+        {
+            return bPosition.x.CompareTo(aPosition.x);
+        }
+        if (aPosition.y != bPosition.y)
+        {
+            return aPosition.y.CompareTo(bPosition.y);
+        }
+        return 0;
+    }
+
     private static bool ConsumeQuestOutline(
         Dictionary<ItemId, int> limits,
         HashSet<InventoryItem> outlined,
@@ -449,7 +480,13 @@ internal sealed class RecipeOutlineRenderer
             return;
         }
 
-        foreach (InventoryItem item in grid.AllItemsInGridOnly())
+        List<InventoryItem> items = grid.AllItemsInGridOnly();
+        if (!vendorGrid && result.QuestItemIds.Count > 0)
+        {
+            items.Sort((a, b) => CompareQuestPriority(result, a, b));
+        }
+
+        foreach (InventoryItem item in items)
         {
             if (item == null || item.itemDefinition == null)
             {

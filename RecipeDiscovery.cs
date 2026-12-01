@@ -1436,6 +1436,7 @@ internal static class RecipeContext
 
     internal static void AddBaseCounts(
         Dictionary<ItemId, int> totals,
+        Dictionary<ItemId, Dictionary<string, int>> locations,
         List<ItemSource> sources)
     {
         if (totals == null || sources == null)
@@ -1450,6 +1451,9 @@ internal static class RecipeContext
                 continue;
             }
 
+            string container = string.IsNullOrEmpty(source.Name)
+                ? "Base"
+                : source.Name;
             foreach (KeyValuePair<ItemId, int> pair in source.Counts)
             {
                 if (totals.TryGetValue(pair.Key, out int current))
@@ -1459,6 +1463,27 @@ internal static class RecipeContext
                 else
                 {
                     totals[pair.Key] = pair.Value;
+                }
+
+                if (locations == null)
+                {
+                    continue;
+                }
+
+                if (!locations.TryGetValue(
+                        pair.Key, out Dictionary<string, int> byContainer))
+                {
+                    byContainer = new Dictionary<string, int>();
+                    locations[pair.Key] = byContainer;
+                }
+
+                if (byContainer.TryGetValue(container, out int currentAtContainer))
+                {
+                    byContainer[container] = currentAtContainer + pair.Value;
+                }
+                else
+                {
+                    byContainer[container] = pair.Value;
                 }
             }
         }

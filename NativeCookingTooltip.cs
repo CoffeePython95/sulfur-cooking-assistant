@@ -39,7 +39,8 @@ internal static class NativeCookingTooltipPatch
                         out RecipeInfo recipe,
                         out RecipeAvailability availability))
                 {
-                    NativeCookingTooltip.Append(__instance, recipe, availability);
+                    NativeCookingTooltip.Append(__instance, recipe, availability,
+                        controller.ShowBaseLocations);
                     shownRecipe = recipe;
                     guideShown = true;
                 }
@@ -55,9 +56,11 @@ internal static class NativeCookingTooltipPatch
         {
             try
             {
-                if (controller.TryGetBaseCount(itemId, out int baseCount))
+                if (controller.TryGetBaseInfo(
+                        itemId, out int baseCount, out string baseLocations))
                 {
-                    NativeCookingTooltip.AppendBaseCount(__instance, baseCount);
+                    NativeCookingTooltip.AppendBaseCount(__instance, baseCount,
+                        controller.ShowBaseLocations ? baseLocations : null);
                 }
             }
             catch (Exception ex)
@@ -82,7 +85,10 @@ internal static class NativeCookingTooltip
     private static MethodInfo addDescriptionText;
     private static bool methodSearched;
 
-    internal static void AppendBaseCount(ItemDescription description, int count)
+    internal static void AppendBaseCount(
+        ItemDescription description,
+        int count,
+        string locations)
     {
         if (count <= 0)
         {
@@ -95,14 +101,20 @@ internal static class NativeCookingTooltip
             return;
         }
 
+        string text = "In base: " + count;
+        if (!string.IsNullOrEmpty(locations))
+        {
+            text += " (" + Safe(locations) + ")";
+        }
         AddRow(description, addRow,
-            "<color=#7FC8FF>In base: " + count + "</color>");
+            "<color=#7FC8FF>" + text + "</color>");
     }
 
     internal static void Append(
         ItemDescription description,
         RecipeInfo recipe,
-        RecipeAvailability availability)
+        RecipeAvailability availability,
+        bool showBaseLocations)
     {
         MethodInfo addRow = GetAddMethod();
         if (addRow == null)
@@ -156,6 +168,15 @@ internal static class NativeCookingTooltip
             if (Plugin.ShowBaseCount.Value && ingredient.InBaseTotal > 0)
             {
                 line += ", in base " + ingredient.InBaseTotal;
+                if (showBaseLocations)
+                {
+                    string baseLocations = BaseLocationsText(
+                        ingredient.InBaseContainers);
+                    if (!string.IsNullOrEmpty(baseLocations))
+                    {
+                        line += " (" + Safe(baseLocations) + ")";
+                    }
+                }
             }
 
             List<string> containers = new List<string>(ingredient.InContainers.Keys);
@@ -307,6 +328,24 @@ internal static class NativeCookingTooltip
         }
 
         return addDescriptionText;
+    }
+
+    private static string BaseLocationsText(
+        Dictionary<string, int> containers)
+    {
+        if (containers == null || containers.Count == 0)
+        {
+            return null;
+        }
+
+        List<string> names = new List<string>(containers.Keys);
+        names.Sort(StringComparer.OrdinalIgnoreCase);
+        List<string> parts = new List<string>();
+        foreach (string name in names)
+        {
+            parts.Add(name + " " + containers[name]);
+        }
+        return string.Join(", ", parts.ToArray());
     }
 
     private static string Safe(string value)

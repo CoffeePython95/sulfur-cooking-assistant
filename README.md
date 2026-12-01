@@ -39,8 +39,9 @@ where the missing ingredients are stored.
   an unknown recipe using ingredients stored in base storage. The guide labels
   those ingredients with their combined base amount as `in base N`.
 - Items wanted by active NPC quests get a muted olive-green outline, capped at
-  the combined quantity requested by all active questgivers. Excess copies are
-  not quest-outlined and can fall back to cooking outlines. Quest outlines take
+  the combined quantity requested by all active questgivers. The
+  right-bottom-most copies are outlined first. Excess copies are not
+  quest-outlined and can fall back to cooking outlines. Quest outlines take
   priority over all cooking outline states. Quantities still required by active
   quests are reserved; only excess copies count as cooking ingredients.
 - Hovering an outlined item turns that item and every other item in the same
@@ -51,9 +52,12 @@ where the missing ingredients are stored.
   - whether the complete set is in the inventory,
   - which storage containers hold ingredients missing from the inventory.
 - Ingredient lines show the combined amount stored in base storage as
-  `in base N`, without listing individual base containers.
+  `in base N`. While at the Church, the base stash locations and per-stash
+  quantities are also listed; away from the Church, only the combined amount is
+  shown.
 - Item tooltips without a cooking guide show a separate `In base: N` row. This
-  works for any item with copies in base storage.
+  works for any item with copies in base storage, and at the Church it includes
+  the stash locations.
 - Every unlearned recipe variant is treated as its own undiscovered recipe and
   takes priority over known recipes, even when ingredients are still missing.
 - Scroll over a cooking guide to cycle through other recipes for the hovered
