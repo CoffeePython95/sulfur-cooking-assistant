@@ -53,8 +53,11 @@ where the missing ingredients are stored.
 - Item tooltips without a cooking guide show a separate `In base: N` row. This
   works for any item with copies in base storage.
 - Every unlearned recipe variant is treated as its own undiscovered recipe and
-  takes priority over known recipes.
-- Known recipes appear only when no undiscovered recipe uses the hovered item.
+  takes priority over known recipes, even when ingredients are still missing.
+- Scroll over a cooking guide to cycle through other recipes for the hovered
+  item. Middle-click toggles between undiscovered and known recipes.
+- Known recipes appear by default only when no undiscovered recipe uses the
+  hovered item; middle-click can show them explicitly.
 - Items that intentionally share a display name are disambiguated with their
   asset name, for example `Bottled Water (Mineral Water)`.
 - Optional `ShowMissingOnHover` (on by default): hovering **any** ingredient of

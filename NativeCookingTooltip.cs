@@ -27,6 +27,7 @@ internal static class NativeCookingTooltipPatch
 
         CookingAssistantController controller = CookingAssistantController.Instance;
         ItemId itemId = inventoryItem.itemDefinition.id;
+        RecipeInfo shownRecipe = null;
         bool guideShown = false;
 
         if (Plugin.ShowTooltips.Value && controller != null)
@@ -39,6 +40,7 @@ internal static class NativeCookingTooltipPatch
                         out RecipeAvailability availability))
                 {
                     NativeCookingTooltip.Append(__instance, recipe, availability);
+                    shownRecipe = recipe;
                     guideShown = true;
                 }
             }
@@ -63,6 +65,11 @@ internal static class NativeCookingTooltipPatch
                 Plugin.Log.LogWarning(
                     "Could not append the base count to the item tooltip: " + ex);
             }
+        }
+
+        if (controller != null)
+        {
+            controller.OnTooltipShown(__instance, inventoryItem, shownRecipe);
         }
 
         // Always last: price must stay below the cooking guide.

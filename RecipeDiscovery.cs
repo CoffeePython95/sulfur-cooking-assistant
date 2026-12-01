@@ -815,6 +815,99 @@ internal static class RecipeEvaluator
         return false;
     }
 
+    internal static RecipeAvailability GetAvailabilityFor(
+        DiscoveryResult result,
+        RecipeInfo recipe)
+    {
+        if (result == null || recipe == null)
+        {
+            return null;
+        }
+
+        return GetAvailability(result, recipe);
+    }
+
+    internal static List<RecipeInfo> BuildRecipeChoices(
+        RecipeCatalog catalog,
+        DiscoveryResult result,
+        ItemId itemId,
+        bool knownOnly,
+        bool includeIncomplete)
+    {
+        List<RecipeInfo> choices = new List<RecipeInfo>();
+        if (catalog == null || result == null || !itemId.IsValid ||
+            result.HasStagedIngredients ||
+            result.HintRecipeByItem.ContainsKey(itemId))
+        {
+            return choices;
+        }
+
+        if (knownOnly)
+        {
+            foreach (RecipeInfo known in catalog.Known)
+            {
+                if (!known.ItemIds.Contains(itemId))
+                {
+                    continue;
+                }
+
+                RecipeAvailability availability = GetAvailability(result, known);
+                if (availability != null &&
+                    availability.MissingCompletelyUnits == 0)
+                {
+                    choices.Add(known);
+                }
+            }
+        }
+        else if (catalog.ByIngredient.TryGetValue(
+                     itemId, out List<RecipeInfo> candidates) &&
+                 candidates != null)
+        {
+            foreach (RecipeInfo candidate in candidates)
+            {
+                RecipeAvailability availability = GetAvailability(result, candidate);
+                if (availability == null ||
+                    (!includeIncomplete &&
+                     availability.MissingCompletelyUnits > 0))
+                {
+                    continue;
+                }
+
+                choices.Add(candidate);
+            }
+        }
+
+        choices.Sort((a, b) =>
+        {
+            RecipeAvailability aAvailability = GetAvailability(result, a);
+            RecipeAvailability bAvailability = GetAvailability(result, b);
+            return CompareRecipeChoices(aAvailability, a, bAvailability, b);
+        });
+        return choices;
+    }
+
+    private static int CompareRecipeChoices(
+        RecipeAvailability candidateAvailability,
+        RecipeInfo candidate,
+        RecipeAvailability currentAvailability,
+        RecipeInfo current)
+    {
+        int candidateScore = MissingScore(candidateAvailability, candidate);
+        int currentScore = MissingScore(currentAvailability, current);
+        if (candidateScore != currentScore)
+        {
+            return candidateScore.CompareTo(currentScore);
+        }
+
+        if (candidate.QuantityCreated != current.QuantityCreated)
+        {
+            return current.QuantityCreated.CompareTo(candidate.QuantityCreated);
+        }
+
+        return string.Compare(candidate.Recipe.name, current.Recipe.name,
+            StringComparison.OrdinalIgnoreCase);
+    }
+
     private static RecipeAvailability GetAvailability(DiscoveryResult result, RecipeInfo recipe)
     {
         if (result.Availability.TryGetValue(recipe, out RecipeAvailability availability))

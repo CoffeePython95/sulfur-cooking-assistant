@@ -3,7 +3,9 @@ using PerfectRandom.Sulfur.Core;
 using PerfectRandom.Sulfur.Core.Items;
 using PerfectRandom.Sulfur.Core.UI;
 using PerfectRandom.Sulfur.Core.UI.Inventory;
+using PerfectRandom.Sulfur.Core.UI.ItemDescription;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
 
 namespace SulfurCookingAssistant;
@@ -20,6 +22,13 @@ internal sealed class CookingAssistantController : MonoBehaviour
         new Dictionary<ItemId, int>();
     private InventoryItem lastHovered;
     private string preferredActiveRecipeName;
+    private ItemDescription tooltipDescription;
+    private InventoryItem tooltipInventoryItem;
+    private ItemId tooltipItemId;
+    private RecipeInfo tooltipRecipe;
+    private RecipeInfo scrolledRecipe;
+    private bool knownRecipeMode;
+    private float nextRecipeScrollTime;
     private bool dirty = true;
     private bool wasOpen;
     private bool subscribed;
@@ -104,6 +113,7 @@ internal sealed class CookingAssistantController : MonoBehaviour
         if (evaluation != null)
         {
             UpdateHover(ui);
+            UpdateRecipeTooltip();
         }
     }
 
@@ -158,6 +168,8 @@ internal sealed class CookingAssistantController : MonoBehaviour
     {
         evaluation = null;
         lastHovered = null;
+        scrolledRecipe = null;
+        knownRecipeMode = false;
 
         AsyncAssetLoading assets = AsyncAssetLoading.Instance;
         if (assets == null || assets.recipeDatabase == null)
@@ -264,6 +276,259 @@ internal sealed class CookingAssistantController : MonoBehaviour
         }
     }
 
+    internal void OnTooltipShown(
+        ItemDescription description,
+        InventoryItem inventoryItem,
+        RecipeInfo recipe)
+    {
+        if (description == null || inventoryItem == null ||
+            inventoryItem.itemDefinition == null)
+        {
+            ClearTooltipContext();
+            return;
+        }
+
+        ItemId itemId = inventoryItem.itemDefinition.id;
+        if (!ReferenceEquals(tooltipDescription, description) ||
+            tooltipItemId != itemId)
+        {
+            tooltipDescription = description;
+            tooltipInventoryItem = inventoryItem;
+            tooltipItemId = itemId;
+            scrolledRecipe = null;
+            knownRecipeMode = false;
+            nextRecipeScrollTime = 0f;
+        }
+
+        tooltipRecipe = recipe;
+        if (recipe == null)
+        {
+            scrolledRecipe = null;
+            knownRecipeMode = false;
+        }
+    }
+
+    private void UpdateRecipeTooltip()
+    {
+        if (tooltipDescription == null)
+        {
+            return;
+        }
+
+        if (!tooltipDescription.gameObject.activeInHierarchy)
+        {
+            ClearTooltipContext();
+            return;
+        }
+
+        if (tooltipInventoryItem == null || tooltipRecipe == null ||
+            evaluation == null || evaluation.HasStagedIngredients ||
+            evaluation.HintRecipeByItem.ContainsKey(tooltipItemId))
+        {
+            return;
+        }
+
+        if (!IsPointerOverTooltip(tooltipDescription) &&
+            !IsHoveringTooltipItem())
+        {
+            return;
+        }
+
+        if (MiddleButtonPressed())
+        {
+            ToggleRecipeMode();
+            return;
+        }
+
+        float scroll = GetScrollDelta();
+        if (Mathf.Abs(scroll) < 0.01f ||
+            Time.unscaledTime < nextRecipeScrollTime)
+        {
+            return;
+        }
+
+        nextRecipeScrollTime = Time.unscaledTime + 0.15f;
+        ScrollRecipe(scroll > 0f ? -1 : 1);
+    }
+
+    private void ScrollRecipe(int direction)
+    {
+        List<RecipeInfo> choices = BuildActiveRecipeChoices();
+        if (choices.Count < 2)
+        {
+            return;
+        }
+
+        int index = choices.IndexOf(tooltipRecipe);
+        if (index < 0)
+        {
+            index = direction > 0 ? -1 : 0;
+        }
+
+        int next = index + direction;
+        if (next < 0)
+        {
+            next = choices.Count - 1;
+        }
+        else if (next >= choices.Count)
+        {
+            next = 0;
+        }
+
+        SelectTooltipRecipe(choices[next]);
+    }
+
+    private void ToggleRecipeMode()
+    {
+        if (catalog == null || evaluation == null || !tooltipItemId.IsValid)
+        {
+            return;
+        }
+
+        bool targetKnown = !knownRecipeMode;
+        List<RecipeInfo> target = RecipeEvaluator.BuildRecipeChoices(
+            catalog, evaluation, tooltipItemId, targetKnown,
+            includeIncomplete: true);
+        if (target.Count == 0)
+        {
+            return;
+        }
+
+        knownRecipeMode = targetKnown;
+        RecipeInfo next = target.Contains(tooltipRecipe)
+            ? tooltipRecipe
+            : target[0];
+        SelectTooltipRecipe(next);
+    }
+
+    private List<RecipeInfo> BuildActiveRecipeChoices()
+    {
+        if (catalog == null || evaluation == null || !tooltipItemId.IsValid)
+        {
+            return new List<RecipeInfo>();
+        }
+
+        List<RecipeInfo> unknown = RecipeEvaluator.BuildRecipeChoices(
+            catalog, evaluation, tooltipItemId, knownOnly: false,
+            includeIncomplete: true);
+        List<RecipeInfo> known = RecipeEvaluator.BuildRecipeChoices(
+            catalog, evaluation, tooltipItemId, knownOnly: true,
+            includeIncomplete: false);
+
+        if (knownRecipeMode)
+        {
+            return known.Count > 0 ? known : unknown;
+        }
+
+        return unknown.Count > 0 ? unknown : known;
+    }
+
+    private void SelectTooltipRecipe(RecipeInfo recipe)
+    {
+        if (recipe == null)
+        {
+            return;
+        }
+
+        scrolledRecipe = recipe;
+        tooltipRecipe = recipe;
+        nextRecipeScrollTime = Time.unscaledTime + 0.15f;
+        RefreshTooltip();
+    }
+
+    private void RefreshTooltip()
+    {
+        if (tooltipDescription != null && tooltipInventoryItem != null)
+        {
+            tooltipDescription.Setup(tooltipInventoryItem);
+        }
+    }
+
+    private bool IsHoveringTooltipItem()
+    {
+        UIManager ui = UIManager.Instance;
+        if (ui == null || ui.InventoryUI == null)
+        {
+            return false;
+        }
+
+        InventoryItem hovered = ui.InventoryUI.hoveredOrNavigatedInventoryItem;
+        return hovered != null && hovered.itemDefinition != null &&
+            hovered.itemDefinition.id == tooltipItemId;
+    }
+
+    private static bool IsPointerOverTooltip(ItemDescription description)
+    {
+        RectTransform rect = description.transform as RectTransform;
+        if (rect == null)
+        {
+            return false;
+        }
+
+        Canvas canvas = description.GetComponentInParent<Canvas>();
+        Camera camera = null;
+        if (canvas != null &&
+            canvas.renderMode != RenderMode.ScreenSpaceOverlay)
+        {
+            camera = canvas.worldCamera != null
+                ? canvas.worldCamera
+                : Camera.main;
+        }
+        return RectTransformUtility.RectangleContainsScreenPoint(
+            rect, GetMousePosition(), camera);
+    }
+
+    private static Vector2 GetMousePosition()
+    {
+        if (Mouse.current != null)
+        {
+            return Mouse.current.position.ReadValue();
+        }
+
+        try
+        {
+            return Input.mousePosition;
+        }
+        catch
+        {
+            return Vector2.zero;
+        }
+    }
+
+    private static float GetScrollDelta()
+    {
+        if (Mouse.current != null)
+        {
+            return Mouse.current.scroll.ReadValue().y;
+        }
+
+        try
+        {
+            return Input.mouseScrollDelta.y;
+        }
+        catch
+        {
+            return 0f;
+        }
+    }
+
+    private static bool MiddleButtonPressed()
+    {
+        if (Mouse.current != null)
+        {
+            return Mouse.current.middleButton.wasPressedThisFrame;
+        }
+
+        try
+        {
+            return Input.GetMouseButtonDown(2);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
     internal bool TryGetBaseCount(ItemId itemId, out int count)
     {
         count = 0;
@@ -285,6 +550,19 @@ internal sealed class CookingAssistantController : MonoBehaviour
         if (evaluation == null || catalog == null)
         {
             return false;
+        }
+
+        if (scrolledRecipe != null && tooltipItemId == itemId &&
+            scrolledRecipe.ItemIds.Contains(itemId))
+        {
+            RecipeAvailability scrolledAvailability =
+                RecipeEvaluator.GetAvailabilityFor(evaluation, scrolledRecipe);
+            if (scrolledAvailability != null)
+            {
+                recipe = scrolledRecipe;
+                availability = scrolledAvailability;
+                return true;
+            }
         }
 
         if (!evaluation.HasStagedIngredients &&
@@ -398,6 +676,18 @@ internal sealed class CookingAssistantController : MonoBehaviour
         evaluation = null;
         baseCounts.Clear();
         lastHovered = null;
+        ClearTooltipContext();
+    }
+
+    private void ClearTooltipContext()
+    {
+        tooltipDescription = null;
+        tooltipInventoryItem = null;
+        tooltipItemId = ItemId.None;
+        tooltipRecipe = null;
+        scrolledRecipe = null;
+        knownRecipeMode = false;
+        nextRecipeScrollTime = 0f;
     }
 
     private void OnSceneLoaded(Scene scene, LoadSceneMode mode)
