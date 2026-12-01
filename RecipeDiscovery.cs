@@ -414,6 +414,21 @@ internal static class RecipeEvaluator
                 }
             }
 
+            RecipeAvailability activeAvailability = active != null
+                ? GetAvailability(result, active)
+                : null;
+            Plugin.Log.LogInfo("Pot focus: staged=" +
+                FormatCounts(staged.Counts) +
+                "; compatible=" + compatible.Count +
+                "; preferred=" + (preferredActiveRecipeName ?? "-") +
+                "; active=" + (active != null ? active.Recipe.name : "-") +
+                "; missing=" +
+                (activeAvailability != null
+                    ? activeAvailability.MissingCompletelyUnits
+                    : -1) +
+                "; outlined=" + FormatItemIds(result.OutlinedItemIds) +
+                "; limits=" + FormatLimits(result.OutlineLimits));
+
             // Known dishes that are also compatible with the pot get a second,
             // dimmer hint tier for the ingredients still needed. They remain
             // visible even if some of those ingredients are not owned yet.
@@ -1084,6 +1099,39 @@ internal static class RecipeEvaluator
         return (availability.FullyInInventory ? 0 : 10000) +
                availability.MissingFromInventoryUnits * 100 +
                recipe.Required.Count;
+    }
+
+    private static string FormatCounts(Dictionary<ItemId, int> counts)
+    {
+        List<string> parts = new List<string>();
+        foreach (KeyValuePair<ItemId, int> pair in counts)
+        {
+            parts.Add(ItemNameOf(pair.Key) + " x" + pair.Value);
+        }
+        parts.Sort(StringComparer.OrdinalIgnoreCase);
+        return string.Join(", ", parts.ToArray());
+    }
+
+    private static string FormatItemIds(HashSet<ItemId> itemIds)
+    {
+        List<string> parts = new List<string>();
+        foreach (ItemId itemId in itemIds)
+        {
+            parts.Add(ItemNameOf(itemId));
+        }
+        parts.Sort(StringComparer.OrdinalIgnoreCase);
+        return string.Join(", ", parts.ToArray());
+    }
+
+    private static string FormatLimits(Dictionary<ItemId, int> limits)
+    {
+        List<string> parts = new List<string>();
+        foreach (KeyValuePair<ItemId, int> pair in limits)
+        {
+            parts.Add(ItemNameOf(pair.Key) + " " + pair.Value);
+        }
+        parts.Sort(StringComparer.OrdinalIgnoreCase);
+        return string.Join(", ", parts.ToArray());
     }
 
     internal static string ItemNameOf(ItemId itemId)

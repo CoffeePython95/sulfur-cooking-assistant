@@ -29,6 +29,7 @@ internal sealed class CookingAssistantController : MonoBehaviour
     private InventoryItem lastHovered;
     private RecipeInfo lastHoverRecipe;
     private string preferredActiveRecipeName;
+    private string lastTooltipRecipeName;
     private ItemDescription tooltipDescription;
     private InventoryItem tooltipInventoryItem;
     private ItemId tooltipItemId;
@@ -207,8 +208,14 @@ internal sealed class CookingAssistantController : MonoBehaviour
         Dictionary<ItemId, int> questRequirements = BuildQuestRequirements();
         sources = RecipeContext.ApplyQuestReservations(sources, questRequirements);
 
+        string preferredRecipeName = preferredActiveRecipeName;
+        if (string.IsNullOrEmpty(preferredRecipeName))
+        {
+            preferredRecipeName = lastTooltipRecipeName;
+        }
+
         evaluation = RecipeEvaluator.Evaluate(
-            catalog, sources, baseHints, preferredActiveRecipeName);
+            catalog, sources, baseHints, preferredRecipeName);
         evaluation.QuestItemIds = new HashSet<ItemId>(questRequirements.Keys);
         evaluation.QuestOutlineLimits =
             new Dictionary<ItemId, int>(questRequirements);
@@ -313,6 +320,10 @@ internal sealed class CookingAssistantController : MonoBehaviour
         }
 
         tooltipRecipe = recipe;
+        if (recipe != null && !string.IsNullOrEmpty(recipe.Recipe.name))
+        {
+            lastTooltipRecipeName = recipe.Recipe.name;
+        }
         if (recipe == null)
         {
             scrolledRecipe = null;
@@ -769,6 +780,7 @@ internal sealed class CookingAssistantController : MonoBehaviour
         showBaseLocations = false;
         lastHovered = null;
         lastHoverRecipe = null;
+        lastTooltipRecipeName = null;
         ClearTooltipContext();
     }
 
