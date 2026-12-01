@@ -321,9 +321,22 @@ internal sealed class CookingAssistantController : MonoBehaviour
             return;
         }
 
+        if (MiddleButtonPressed())
+        {
+            if (tooltipInventoryItem == null || tooltipRecipe == null ||
+                evaluation == null)
+            {
+                return;
+            }
+
+            Plugin.Log.LogInfo("Recipe toggle requested for " +
+                tooltipItemId + ".");
+            ToggleRecipeMode();
+            return;
+        }
+
         if (tooltipInventoryItem == null || tooltipRecipe == null ||
-            evaluation == null || evaluation.HasStagedIngredients ||
-            evaluation.HintRecipeByItem.ContainsKey(tooltipItemId))
+            evaluation == null)
         {
             return;
         }
@@ -331,12 +344,6 @@ internal sealed class CookingAssistantController : MonoBehaviour
         if (!IsPointerOverTooltip(tooltipDescription) &&
             !IsHoveringTooltipItem())
         {
-            return;
-        }
-
-        if (MiddleButtonPressed())
-        {
-            ToggleRecipeMode();
             return;
         }
 
@@ -389,6 +396,9 @@ internal sealed class CookingAssistantController : MonoBehaviour
         List<RecipeInfo> target = RecipeEvaluator.BuildRecipeChoices(
             catalog, evaluation, tooltipItemId, targetKnown,
             includeIncomplete: true);
+        Plugin.Log.LogInfo("Recipe toggle: " + tooltipItemId + " -> " +
+            (targetKnown ? "known" : "unknown") + " (" + target.Count +
+            " choices).");
         if (target.Count == 0)
         {
             return;

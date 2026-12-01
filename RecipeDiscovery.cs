@@ -835,9 +835,7 @@ internal static class RecipeEvaluator
         bool includeIncomplete)
     {
         List<RecipeInfo> choices = new List<RecipeInfo>();
-        if (catalog == null || result == null || !itemId.IsValid ||
-            result.HasStagedIngredients ||
-            result.HintRecipeByItem.ContainsKey(itemId))
+        if (catalog == null || result == null || !itemId.IsValid)
         {
             return choices;
         }
