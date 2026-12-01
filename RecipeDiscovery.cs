@@ -125,6 +125,8 @@ internal sealed class DiscoveryResult
     internal Dictionary<RecipeInfo, RecipeAvailability> HintAvailability =
         new Dictionary<RecipeInfo, RecipeAvailability>();
     internal HashSet<ItemId> QuestItemIds = new HashSet<ItemId>();
+    internal Dictionary<ItemId, int> QuestOutlineLimits =
+        new Dictionary<ItemId, int>();
     internal Dictionary<ItemId, int> OutlineLimits = new Dictionary<ItemId, int>();
     internal HashSet<ItemId> KnownOutlineItemIds = new HashSet<ItemId>();
     internal Dictionary<ItemId, int> KnownOutlineLimits =

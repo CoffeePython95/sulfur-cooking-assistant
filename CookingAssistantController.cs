@@ -200,6 +200,8 @@ internal sealed class CookingAssistantController : MonoBehaviour
         evaluation = RecipeEvaluator.Evaluate(
             catalog, sources, baseHints, preferredActiveRecipeName);
         evaluation.QuestItemIds = new HashSet<ItemId>(questRequirements.Keys);
+        evaluation.QuestOutlineLimits =
+            new Dictionary<ItemId, int>(questRequirements);
 
         if (evaluation.HasStagedIngredients && evaluation.ActiveRecipe != null)
         {

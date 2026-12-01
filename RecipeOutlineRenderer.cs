@@ -100,17 +100,23 @@ internal sealed class RecipeOutlineRenderer
             : null;
         Dictionary<ItemId, int> vendorKnownLimits =
             new Dictionary<ItemId, int>(result.VendorKnownLimits);
+        Dictionary<ItemId, int> questLimits =
+            new Dictionary<ItemId, int>(result.QuestOutlineLimits);
+        HashSet<InventoryItem> questOutlined = new HashSet<InventoryItem>();
 
-        DrawGrid(result, inventoryGrid, limits, knownLimits);
+        DrawGrid(result, inventoryGrid, limits, knownLimits,
+            questLimits, questOutlined);
         if (stashGrid != null && stashGrid != inventoryGrid)
         {
-            DrawGrid(result, stashGrid, limits, knownLimits);
+            DrawGrid(result, stashGrid, limits, knownLimits,
+                questLimits, questOutlined);
         }
         if (cookingGrid != null && cookingGrid != inventoryGrid && cookingGrid != stashGrid)
         {
             // Pot items are already staged; do not consume the remaining
             // backpack/storage limit for them.
-            DrawGrid(result, cookingGrid, null, null);
+            DrawGrid(result, cookingGrid, null, null,
+                questLimits, questOutlined);
         }
         if (shopGrid != null &&
             shopGrid != inventoryGrid &&
@@ -118,11 +124,13 @@ internal sealed class RecipeOutlineRenderer
             shopGrid != cookingGrid)
         {
             DrawGrid(result, shopGrid, null, vendorKnownLimits,
-                vendorGrid: true);
+                questLimits, questOutlined, vendorGrid: true);
         }
 
-        DrawPaperdollQuickSlots(result, paperdoll, limits, knownLimits);
-        DrawHudQuickSlots(result, limits, knownLimits);
+        DrawPaperdollQuickSlots(result, paperdoll, limits, knownLimits,
+            questLimits, questOutlined);
+        DrawHudQuickSlots(result, limits, knownLimits,
+            questLimits, questOutlined);
     }
 
     internal void ApplyHover(RecipeInfo recipe)
@@ -201,7 +209,9 @@ internal sealed class RecipeOutlineRenderer
         DiscoveryResult result,
         Paperdoll paperdoll,
         Dictionary<ItemId, int> limits,
-        Dictionary<ItemId, int> knownLimits)
+        Dictionary<ItemId, int> knownLimits,
+        Dictionary<ItemId, int> questLimits,
+        HashSet<InventoryItem> questOutlined)
     {
         if (paperdoll == null)
         {
@@ -216,15 +226,18 @@ internal sealed class RecipeOutlineRenderer
                 continue;
             }
 
-            DrawSlotOutline(result, slot.RectTransform,
-                slot.itemInSlot.itemDefinition.id, limits, knownLimits);
+            DrawSlotOutline(result, slot.RectTransform, slot.itemInSlot,
+                slot.itemInSlot.itemDefinition.id, limits, knownLimits,
+                questLimits, questOutlined);
         }
     }
 
     private void DrawHudQuickSlots(
         DiscoveryResult result,
         Dictionary<ItemId, int> limits,
-        Dictionary<ItemId, int> knownLimits)
+        Dictionary<ItemId, int> knownLimits,
+        Dictionary<ItemId, int> questLimits,
+        HashSet<InventoryItem> questOutlined)
     {
         PlayerHUD hud = Object.FindAnyObjectByType<PlayerHUD>();
         GameManager game = GameManager.Instance;
@@ -234,11 +247,14 @@ internal sealed class RecipeOutlineRenderer
         }
 
         DrawHudGadget(result, hud.gadget0Icon, game.EquipmentManager,
-            InventorySlot.Gadget0, limits, knownLimits);
+            InventorySlot.Gadget0, limits, knownLimits,
+            questLimits, questOutlined);
         DrawHudGadget(result, hud.gadget1Icon, game.EquipmentManager,
-            InventorySlot.Gadget1, limits, knownLimits);
+            InventorySlot.Gadget1, limits, knownLimits,
+            questLimits, questOutlined);
         DrawHudGadget(result, hud.gadget2Icon, game.EquipmentManager,
-            InventorySlot.Gadget2, limits, knownLimits);
+            InventorySlot.Gadget2, limits, knownLimits,
+            questLimits, questOutlined);
     }
 
     private void DrawHudGadget(
@@ -247,7 +263,9 @@ internal sealed class RecipeOutlineRenderer
         EquipmentManager equipment,
         InventorySlot slot,
         Dictionary<ItemId, int> limits,
-        Dictionary<ItemId, int> knownLimits)
+        Dictionary<ItemId, int> knownLimits,
+        Dictionary<ItemId, int> questLimits,
+        HashSet<InventoryItem> questOutlined)
     {
         if (icon == null || !icon.gameObject.activeInHierarchy)
         {
@@ -274,16 +292,19 @@ internal sealed class RecipeOutlineRenderer
             }
         }
 
-        DrawSlotOutline(result, target, item.itemDefinition.id, limits,
-            knownLimits);
+        DrawSlotOutline(result, target, item, item.itemDefinition.id,
+            limits, knownLimits, questLimits, questOutlined);
     }
 
     private void DrawSlotOutline(
         DiscoveryResult result,
         RectTransform slotRect,
+        InventoryItem item,
         ItemId itemId,
         Dictionary<ItemId, int> limits,
-        Dictionary<ItemId, int> knownLimits)
+        Dictionary<ItemId, int> knownLimits,
+        Dictionary<ItemId, int> questLimits,
+        HashSet<InventoryItem> questOutlined)
     {
         if (slotRect == null)
         {
@@ -293,6 +314,11 @@ internal sealed class RecipeOutlineRenderer
         bool potFocus = result.HasStagedIngredients;
         bool quest = result.QuestItemIds.Contains(itemId) &&
             (!potFocus || result.OutlinedItemIds.Contains(itemId));
+        if (quest && !ConsumeQuestOutline(
+                questLimits, questOutlined, item, itemId))
+        {
+            quest = false;
+        }
         bool bright = !quest && result.OutlinedItemIds.Contains(itemId);
         bool hint = !quest && !bright && result.HintItemIds.Contains(itemId);
         bool known = !quest && !bright && !hint &&
@@ -368,6 +394,34 @@ internal sealed class RecipeOutlineRenderer
         return true;
     }
 
+    private static bool ConsumeQuestOutline(
+        Dictionary<ItemId, int> limits,
+        HashSet<InventoryItem> outlined,
+        InventoryItem item,
+        ItemId itemId)
+    {
+        if (item == null)
+        {
+            return false;
+        }
+
+        if (outlined != null && outlined.Contains(item))
+        {
+            return true;
+        }
+
+        if (limits == null ||
+            !limits.TryGetValue(itemId, out int remaining) ||
+            remaining <= 0)
+        {
+            return false;
+        }
+
+        limits[itemId] = remaining - 1;
+        outlined?.Add(item);
+        return true;
+    }
+
     private static bool IsQuickSlot(InventorySlot slot)
     {
         return slot == InventorySlot.Gadget0 ||
@@ -380,6 +434,8 @@ internal sealed class RecipeOutlineRenderer
         ItemGrid grid,
         Dictionary<ItemId, int> limits,
         Dictionary<ItemId, int> knownLimits,
+        Dictionary<ItemId, int> questLimits,
+        HashSet<InventoryItem> questOutlined,
         bool vendorGrid = false)
     {
         if (grid == null || grid.RectTransform == null || !grid.gameObject.activeInHierarchy)
@@ -404,6 +460,11 @@ internal sealed class RecipeOutlineRenderer
             bool potFocus = result.HasStagedIngredients;
             bool quest = !vendorGrid && result.QuestItemIds.Contains(itemId) &&
                 (!potFocus || result.OutlinedItemIds.Contains(itemId));
+            if (quest && !ConsumeQuestOutline(
+                    questLimits, questOutlined, item, itemId))
+            {
+                quest = false;
+            }
             bool bright = !quest && result.OutlinedItemIds.Contains(itemId);
             bool hint = !vendorGrid && !quest && !bright &&
                 result.HintItemIds.Contains(itemId);

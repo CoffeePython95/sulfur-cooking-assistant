@@ -38,10 +38,11 @@ where the missing ingredients are stored.
 - Away from the base, shows a dim cyan outline for items that would complete
   an unknown recipe using ingredients stored in base storage. The guide labels
   those ingredients with their combined base amount as `in base N`.
-- Items wanted by an active NPC quest get a muted olive-green outline. Quest
-  outlines take priority over all cooking outline states. Quantities still
-  required by active quests are reserved; only excess copies count as cooking
-  ingredients.
+- Items wanted by active NPC quests get a muted olive-green outline, capped at
+  the combined quantity requested by all active questgivers. Excess copies are
+  not quest-outlined and can fall back to cooking outlines. Quest outlines take
+  priority over all cooking outline states. Quantities still required by active
+  quests are reserved; only excess copies count as cooking ingredients.
 - Hovering an outlined item turns that item and every other item in the same
   recipe hot magenta, dims outlines for unrelated recipes, and appends a
   cooking guide to the game's existing item tooltip with:
