@@ -50,10 +50,9 @@ where the missing ingredients are stored.
   - which storage containers hold ingredients missing from the inventory.
 - Ingredient lines show the combined amount stored in base storage as
   `in base N`, without listing individual base containers.
-- When a known recipe is already complete from the current context, its guide
-  takes priority over an incomplete undiscovered variant of the same dish.
-- Unknown ingredient variants of a dish you already know are labelled
-  `UNDISCOVERED VARIANT` instead of `UNDISCOVERED RECIPE`.
+- Every unlearned recipe variant is treated as its own undiscovered recipe and
+  takes priority over known recipes.
+- Known recipes appear only when no undiscovered recipe uses the hovered item.
 - Items that intentionally share a display name are disambiguated with their
   asset name, for example `Bottled Water (Mineral Water)`.
 - Optional `ShowMissingOnHover` (on by default): hovering **any** ingredient of

@@ -14,10 +14,8 @@ internal sealed class RecipeInfo
 {
     internal RecipeData Recipe;
     internal string ProductName;
-    internal ItemId ProductId;
     internal int QuantityCreated;
     internal bool IsKnown;
-    internal bool ProductKnown;
     internal List<IngredientDefinition> Required;
     internal HashSet<ItemId> ItemIds;
 }
@@ -222,10 +220,8 @@ internal sealed class RecipeCatalog
             {
                 Recipe = recipe,
                 ProductName = ProductNameOf(recipe),
-                ProductId = recipe.createsItem,
                 QuantityCreated = Mathf.Max(1, recipe.quantityCreated),
                 IsKnown = learned,
-                ProductKnown = learned,
                 Required = new List<IngredientDefinition>(),
                 ItemIds = new HashSet<ItemId>()
             };
@@ -256,22 +252,6 @@ internal sealed class RecipeCatalog
                 }
                 recipes.Add(info);
             }
-        }
-
-        // A product can have many ingredient variants. Once one variant is
-        // learned, the player knows the dish even if other variants remain.
-        HashSet<ItemId> knownProducts = new HashSet<ItemId>();
-        foreach (RecipeInfo known in Known)
-        {
-            if (known.ProductId.IsValid)
-            {
-                knownProducts.Add(known.ProductId);
-            }
-        }
-
-        foreach (RecipeInfo info in Undiscovered)
-        {
-            info.ProductKnown = knownProducts.Contains(info.ProductId);
         }
 
         Plugin.Log.LogDebug("Recipe catalog: " + Undiscovered.Count +
@@ -469,10 +449,9 @@ internal static class RecipeEvaluator
             }
         }
 
-        // Outside the pot, a known recipe that is already complete with the
-        // current context is more useful than previewing an incomplete
-        // undiscovered variant. It also stops a known dish from appearing as
-        // an undiscovered recipe just because another variant is missing.
+        // Complete known recipes are a fallback for items that are not part of
+        // any undiscovered recipe. Unlearned variants count as undiscovered
+        // recipes in their own right and keep priority.
         if (!result.HasStagedIngredients)
         {
             foreach (RecipeInfo known in catalog.Known)
@@ -730,10 +709,9 @@ internal static class RecipeEvaluator
 
     /// <summary>
     /// Returns the best recipe that uses this item. Complete undiscovered
-    /// recipes win first, then shopping hints. When <paramref name="includeIncomplete"/>
-    /// is true, a missing-recipe preview for a new dish wins over a complete
-    /// known recipe; a complete known recipe wins over an incomplete variant of
-    /// a dish the player already knows.
+    /// recipes win first. When <paramref name="includeIncomplete"/> is true,
+    /// incomplete undiscovered recipes, including unlearned variants, come
+    /// next, followed by shopping hints and finally complete known recipes.
     /// </summary>
     internal static bool TryGetBestRecipeForItem(
         RecipeCatalog catalog,
@@ -779,6 +757,45 @@ internal static class RecipeEvaluator
             return true;
         }
 
+        RecipeInfo knownComplete = null;
+        RecipeAvailability knownCompleteAvailability = null;
+        bool hasKnownComplete = result.KnownCompleteRecipeByItem.TryGetValue(
+                itemId, out knownComplete) &&
+            result.Availability.TryGetValue(
+                knownComplete, out knownCompleteAvailability);
+
+        // Every unlearned recipe counts as undiscovered, including ingredient
+        // variants of a dish the player already knows.
+        if (includeIncomplete && catalog != null &&
+            catalog.ByIngredient.TryGetValue(itemId, out List<RecipeInfo> candidates) &&
+            candidates != null && candidates.Count > 0)
+        {
+            RecipeInfo best = null;
+            RecipeAvailability bestAvailability = null;
+            foreach (RecipeInfo candidate in candidates)
+            {
+                RecipeAvailability candidateAvailability = GetAvailability(result, candidate);
+                if (candidateAvailability == null)
+                {
+                    continue;
+                }
+
+                if (best == null || IsBetterForMissing(candidateAvailability, candidate,
+                        bestAvailability, best))
+                {
+                    best = candidate;
+                    bestAvailability = candidateAvailability;
+                }
+            }
+
+            if (best != null)
+            {
+                recipe = best;
+                availability = bestAvailability;
+                return true;
+            }
+        }
+
         if (result.VendorKnownRecipeByItem.TryGetValue(
                 itemId, out RecipeInfo vendorKnown) &&
             result.Availability.TryGetValue(vendorKnown, out RecipeAvailability vendorAvailability))
@@ -788,106 +805,14 @@ internal static class RecipeEvaluator
             return true;
         }
 
-        RecipeInfo knownComplete = null;
-        RecipeAvailability knownCompleteAvailability = null;
-        bool hasKnownComplete = result.KnownCompleteRecipeByItem.TryGetValue(
-                itemId, out knownComplete) &&
-            result.Availability.TryGetValue(
-                knownComplete, out knownCompleteAvailability);
-
-        if (!includeIncomplete || catalog == null ||
-            !catalog.ByIngredient.TryGetValue(itemId, out List<RecipeInfo> candidates) ||
-            candidates == null || candidates.Count == 0)
+        if (hasKnownComplete)
         {
-            if (hasKnownComplete)
-            {
-                recipe = knownComplete;
-                availability = knownCompleteAvailability;
-                return true;
-            }
-            return false;
-        }
-
-        RecipeInfo best = null;
-        RecipeAvailability bestAvailability = null;
-        foreach (RecipeInfo candidate in candidates)
-        {
-            RecipeAvailability candidateAvailability = GetAvailability(result, candidate);
-            if (candidateAvailability == null)
-            {
-                continue;
-            }
-
-            if (best == null || IsBetterForMissing(candidateAvailability, candidate,
-                    bestAvailability, best))
-            {
-                best = candidate;
-                bestAvailability = candidateAvailability;
-            }
-        }
-
-        if (best == null)
-        {
-            if (hasKnownComplete)
-            {
-                recipe = knownComplete;
-                availability = knownCompleteAvailability;
-                return true;
-            }
-            return false;
-        }
-
-        // Prefer an undiscovered dish over a known one. Only when the closest
-        // missing-recipe hint is just another variant of an already known dish
-        // do we show the complete known recipe instead.
-        if (best.ProductKnown && hasKnownComplete)
-        {
-            if (TryGetKnownCompleteForProduct(
-                    result, itemId, best.ProductId,
-                    out RecipeInfo sameProductRecipe,
-                    out RecipeAvailability sameProductAvailability))
-            {
-                recipe = sameProductRecipe;
-                availability = sameProductAvailability;
-                return true;
-            }
-
             recipe = knownComplete;
             availability = knownCompleteAvailability;
             return true;
         }
 
-        recipe = best;
-        availability = bestAvailability;
-        return true;
-    }
-
-    private static bool TryGetKnownCompleteForProduct(
-        DiscoveryResult result,
-        ItemId itemId,
-        ItemId productId,
-        out RecipeInfo recipe,
-        out RecipeAvailability availability)
-    {
-        recipe = null;
-        availability = null;
-        foreach (RecipeInfo known in result.KnownCompleteRecipeByItem.Values)
-        {
-            if (known.ProductId != productId || !known.ItemIds.Contains(itemId))
-            {
-                continue;
-            }
-
-            RecipeAvailability knownAvailability = GetAvailability(result, known);
-            if (recipe == null ||
-                IsBetter(knownAvailability, known, availability, recipe))
-            {
-                recipe = known;
-                availability = knownAvailability;
-            }
-        }
-
-        return recipe != null;
+        return false;
     }
 
     private static RecipeAvailability GetAvailability(DiscoveryResult result, RecipeInfo recipe)
