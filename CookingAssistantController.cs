@@ -15,7 +15,8 @@ internal sealed class CookingAssistantController : MonoBehaviour
 {
     internal static CookingAssistantController Instance { get; private set; }
 
-    internal bool ShowBaseLocations => showBaseLocations;
+    internal bool ShowBaseLocations => GameManager.Instance != null &&
+        GameManager.Instance.IsPlayerAtChurch;
 
     private readonly RecipeCatalog catalog = new RecipeCatalog();
     private readonly RecipeOutlineRenderer outlines = new RecipeOutlineRenderer();
@@ -25,7 +26,7 @@ internal sealed class CookingAssistantController : MonoBehaviour
         new Dictionary<ItemId, int>();
     private readonly Dictionary<ItemId, Dictionary<string, int>> baseLocations =
         new Dictionary<ItemId, Dictionary<string, int>>();
-    private bool showBaseLocations;
+    private bool baseCountsInitialized;
     private InventoryItem lastHovered;
     private RecipeInfo lastHoverRecipe;
     private string preferredActiveRecipeName;
@@ -80,8 +81,14 @@ internal sealed class CookingAssistantController : MonoBehaviour
             {
                 wasOpen = false;
                 ClearAll();
+                ClearBaseCounts();
             }
             return;
+        }
+
+        if (!baseCountsInitialized && SulfurSaveState.active != null)
+        {
+            RefreshBaseCountsFromSave();
         }
 
         UIManager ui = UIManager.Instance;
@@ -91,6 +98,7 @@ internal sealed class CookingAssistantController : MonoBehaviour
             {
                 wasOpen = false;
                 ClearAll();
+                ClearBaseCounts();
             }
             return;
         }
@@ -199,11 +207,11 @@ internal sealed class CookingAssistantController : MonoBehaviour
 
         // Keep the raw base totals for tooltips. Quest reservations and vendor
         // stock only affect cooking availability, not what is physically stored.
-        showBaseLocations = game != null && game.IsPlayerAtChurch;
         baseCounts.Clear();
         baseLocations.Clear();
         RecipeContext.AddBaseCounts(baseCounts, baseLocations, sources);
         RecipeContext.AddBaseCounts(baseCounts, baseLocations, baseHints);
+        baseCountsInitialized = true;
 
         Dictionary<ItemId, int> questRequirements = BuildQuestRequirements();
         sources = RecipeContext.ApplyQuestReservations(sources, questRequirements);
@@ -263,7 +271,7 @@ internal sealed class CookingAssistantController : MonoBehaviour
 
             if (visible)
             {
-                TryGetRecipeForTooltip(itemId, out hoverRecipe, out _);
+                TryGetRecipeForTooltip(itemId, out hoverRecipe, out _, out _);
             }
         }
 
@@ -644,10 +652,12 @@ internal sealed class CookingAssistantController : MonoBehaviour
     internal bool TryGetRecipeForTooltip(
         ItemId itemId,
         out RecipeInfo recipe,
-        out RecipeAvailability availability)
+        out RecipeAvailability availability,
+        out bool isPrep)
     {
         recipe = null;
         availability = null;
+        isPrep = false;
         if (evaluation == null || catalog == null)
         {
             return false;
@@ -672,6 +682,18 @@ internal sealed class CookingAssistantController : MonoBehaviour
         {
             recipe = hintRecipe;
             availability = hintAvailability;
+            return true;
+        }
+
+        if (!evaluation.HasStagedIngredients &&
+            evaluation.PrepRecipeByItem.TryGetValue(
+                itemId, out RecipeInfo prepRecipe) &&
+            evaluation.PrepAvailability.TryGetValue(
+                prepRecipe, out RecipeAvailability prepAvailability))
+        {
+            recipe = prepRecipe;
+            availability = prepAvailability;
+            isPrep = true;
             return true;
         }
 
@@ -775,13 +797,32 @@ internal sealed class CookingAssistantController : MonoBehaviour
     {
         outlines.Clear();
         evaluation = null;
-        baseCounts.Clear();
-        baseLocations.Clear();
-        showBaseLocations = false;
         lastHovered = null;
         lastHoverRecipe = null;
         lastTooltipRecipeName = null;
         ClearTooltipContext();
+    }
+
+    private void ClearBaseCounts()
+    {
+        baseCounts.Clear();
+        baseLocations.Clear();
+        baseCountsInitialized = false;
+    }
+
+    private void RefreshBaseCountsFromSave()
+    {
+        baseCounts.Clear();
+        baseLocations.Clear();
+        baseCountsInitialized = false;
+        if (SulfurSaveState.active == null)
+        {
+            return;
+        }
+
+        List<ItemSource> sources = RecipeContext.BuildBaseHintSources();
+        RecipeContext.AddBaseCounts(baseCounts, baseLocations, sources);
+        baseCountsInitialized = true;
     }
 
     private void ClearTooltipContext()
@@ -802,5 +843,6 @@ internal sealed class CookingAssistantController : MonoBehaviour
         catalog.Reset();
         preferredActiveRecipeName = null;
         ClearAll();
+        RefreshBaseCountsFromSave();
     }
 }

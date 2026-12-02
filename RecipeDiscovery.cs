@@ -131,6 +131,14 @@ internal sealed class DiscoveryResult
     internal HashSet<ItemId> KnownOutlineItemIds = new HashSet<ItemId>();
     internal Dictionary<ItemId, int> KnownOutlineLimits =
         new Dictionary<ItemId, int>();
+    internal HashSet<ItemId> PrepItemIds = new HashSet<ItemId>();
+    internal Dictionary<ItemId, int> PrepLimits =
+        new Dictionary<ItemId, int>();
+    internal Dictionary<ItemId, RecipeInfo> PrepRecipeByItem =
+        new Dictionary<ItemId, RecipeInfo>();
+    internal Dictionary<RecipeInfo, RecipeAvailability> PrepAvailability =
+        new Dictionary<RecipeInfo, RecipeAvailability>();
+    internal HashSet<RecipeInfo> PrepRecipes = new HashSet<RecipeInfo>();
     internal Dictionary<ItemId, RecipeInfo> KnownRecipeByItem =
         new Dictionary<ItemId, RecipeInfo>();
     internal Dictionary<ItemId, RecipeInfo> KnownFallbackRecipeByItem =
@@ -156,6 +164,8 @@ internal sealed class RecipeCatalog
     internal readonly List<RecipeInfo> Known = new List<RecipeInfo>();
     internal readonly Dictionary<ItemId, List<RecipeInfo>> ByIngredient =
         new Dictionary<ItemId, List<RecipeInfo>>();
+    internal readonly Dictionary<ItemId, List<RecipeInfo>> KnownByProduct =
+        new Dictionary<ItemId, List<RecipeInfo>>();
 
     internal void RefreshIfNeeded(RecipeDatabase current)
     {
@@ -180,6 +190,7 @@ internal sealed class RecipeCatalog
         Undiscovered.Clear();
         Known.Clear();
         ByIngredient.Clear();
+        KnownByProduct.Clear();
 
         HashSet<string> seen = new HashSet<string>();
         foreach (RecipeData recipe in EnumerateRecipes(current))
@@ -249,6 +260,13 @@ internal sealed class RecipeCatalog
             if (learned)
             {
                 Known.Add(info);
+                if (!KnownByProduct.TryGetValue(
+                        recipe.createsItem, out List<RecipeInfo> products))
+                {
+                    products = new List<RecipeInfo>();
+                    KnownByProduct[recipe.createsItem] = products;
+                }
+                products.Add(info);
                 continue;
             }
 
@@ -315,6 +333,7 @@ internal sealed class RecipeCatalog
         Undiscovered.Clear();
         Known.Clear();
         ByIngredient.Clear();
+        KnownByProduct.Clear();
     }
 }
 
@@ -594,7 +613,146 @@ internal static class RecipeEvaluator
             }
         }
 
+        if (!result.HasStagedIngredients && result.Qualifying.Count == 0)
+        {
+            BuildPrepHints(catalog, result, totals);
+        }
+
         return result;
+    }
+
+    private sealed class PrepNeed
+    {
+        internal RecipeInfo Recipe;
+        internal int Missing;
+        internal RecipeAvailability Availability;
+    }
+
+    /// <summary>
+    /// When no undiscovered recipe can currently be cooked, look for missing
+    /// intermediate ingredients that can be prepared with known recipes. Only
+    /// undiscovered recipes whose entire missing set is craftable this way are
+    /// considered.
+    /// </summary>
+    private static void BuildPrepHints(
+        RecipeCatalog catalog,
+        DiscoveryResult result,
+        Dictionary<ItemId, int> totals)
+    {
+        Dictionary<ItemId, int> requirements = new Dictionary<ItemId, int>();
+
+        foreach (RecipeInfo main in catalog.Undiscovered)
+        {
+            List<PrepNeed> needs = new List<PrepNeed>();
+            bool eligible = true;
+            foreach (IngredientDefinition requirement in main.Required)
+            {
+                totals.TryGetValue(requirement.item, out int owned);
+                int missing = Mathf.Max(0, requirement.quantity - owned);
+                if (missing <= 0)
+                {
+                    continue;
+                }
+
+                if (!TryFindPrepRecipe(
+                        catalog, result, requirement.item,
+                        out RecipeInfo subRecipe,
+                        out RecipeAvailability subAvailability))
+                {
+                    eligible = false;
+                    break;
+                }
+
+                needs.Add(new PrepNeed
+                {
+                    Recipe = subRecipe,
+                    Missing = missing,
+                    Availability = subAvailability
+                });
+            }
+
+            if (!eligible || needs.Count == 0)
+            {
+                continue;
+            }
+
+            foreach (PrepNeed need in needs)
+            {
+                int crafts = (need.Missing +
+                    need.Recipe.QuantityCreated - 1) /
+                    need.Recipe.QuantityCreated;
+                foreach (IngredientDefinition requirement in need.Recipe.Required)
+                {
+                    ItemId itemId = requirement.item;
+                    int amount = Mathf.Max(1, requirement.quantity) * crafts;
+                    if (requirements.TryGetValue(itemId, out int current))
+                    {
+                        requirements[itemId] = current + amount;
+                    }
+                    else
+                    {
+                        requirements[itemId] = amount;
+                    }
+
+                    if (!result.PrepRecipeByItem.TryGetValue(
+                            itemId, out RecipeInfo currentPrep) ||
+                        IsBetter(need.Availability, need.Recipe,
+                            result.PrepAvailability[currentPrep], currentPrep))
+                    {
+                        result.PrepRecipeByItem[itemId] = need.Recipe;
+                    }
+                    result.PrepAvailability[need.Recipe] = need.Availability;
+                    result.PrepRecipes.Add(need.Recipe);
+                }
+            }
+        }
+
+        if (requirements.Count == 0)
+        {
+            return;
+        }
+
+        foreach (KeyValuePair<ItemId, int> pair in requirements)
+        {
+            result.PrepItemIds.Add(pair.Key);
+            result.PrepLimits[pair.Key] = pair.Value;
+        }
+    }
+
+    private static bool TryFindPrepRecipe(
+        RecipeCatalog catalog,
+        DiscoveryResult result,
+        ItemId productId,
+        out RecipeInfo recipe,
+        out RecipeAvailability availability)
+    {
+        recipe = null;
+        availability = null;
+        if (!catalog.KnownByProduct.TryGetValue(
+                productId, out List<RecipeInfo> options) ||
+            options == null)
+        {
+            return false;
+        }
+
+        foreach (RecipeInfo option in options)
+        {
+            RecipeAvailability optionAvailability = GetAvailability(result, option);
+            if (optionAvailability == null ||
+                optionAvailability.MissingCompletelyUnits > 0)
+            {
+                continue;
+            }
+
+            if (recipe == null ||
+                IsBetter(optionAvailability, option, availability, recipe))
+            {
+                recipe = option;
+                availability = optionAvailability;
+            }
+        }
+
+        return recipe != null;
     }
 
     private static Dictionary<ItemId, int> BuildTotals(List<ItemSource> sources)

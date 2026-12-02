@@ -37,10 +37,11 @@ internal static class NativeCookingTooltipPatch
                 if (controller.TryGetRecipeForTooltip(
                         itemId,
                         out RecipeInfo recipe,
-                        out RecipeAvailability availability))
+                        out RecipeAvailability availability,
+                        out bool isPrep))
                 {
                     NativeCookingTooltip.Append(__instance, recipe, availability,
-                        controller.ShowBaseLocations);
+                        controller.ShowBaseLocations, isPrep);
                     shownRecipe = recipe;
                     guideShown = true;
                 }
@@ -114,7 +115,8 @@ internal static class NativeCookingTooltip
         ItemDescription description,
         RecipeInfo recipe,
         RecipeAvailability availability,
-        bool showBaseLocations)
+        bool showBaseLocations,
+        bool isPrep)
     {
         MethodInfo addRow = GetAddMethod();
         if (addRow == null)
@@ -123,21 +125,24 @@ internal static class NativeCookingTooltip
         }
 
         string heading;
-        if (!recipe.IsKnown)
+        if (isPrep)
         {
-            heading = "UNDISCOVERED RECIPE";
+            heading = "INGREDIENT PREP - KNOWN RECIPE";
+        }
+        else if (!recipe.IsKnown)
+        {
+            heading = "COOKING GUIDE - UNDISCOVERED RECIPE";
         }
         else if (availability.MissingCompletelyUnits > 0)
         {
-            heading = "KNOWN RECIPE - MISSING INGREDIENTS";
+            heading = "COOKING GUIDE - KNOWN RECIPE - MISSING INGREDIENTS";
         }
         else
         {
-            heading = "KNOWN RECIPE";
+            heading = "COOKING GUIDE - KNOWN RECIPE";
         }
         AddRow(description, addRow,
-            "<size=90%><color=#D6B44A>COOKING GUIDE - " + heading +
-            "</color></size>");
+            "<size=90%><color=#D6B44A>" + heading + "</color></size>");
 
         string product = "<b>" + Safe(recipe.ProductName) + "</b>";
         if (recipe.QuantityCreated > 1)
@@ -145,6 +150,11 @@ internal static class NativeCookingTooltip
             product += "   <color=#CFC6B8>x" + recipe.QuantityCreated + "</color>";
         }
         AddRow(description, addRow, product);
+        if (isPrep)
+        {
+            AddRow(description, addRow,
+                "<color=#B57BFF>Used to prepare an ingredient for an undiscovered recipe.</color>");
+        }
 
         foreach (IngredientAvailability ingredient in availability.Ingredients)
         {
