@@ -621,18 +621,17 @@ internal static class RecipeEvaluator
         return result;
     }
 
-    private sealed class PrepNeed
+    private sealed class PrepLeaf
     {
-        internal RecipeInfo Recipe;
-        internal int Missing;
-        internal RecipeAvailability Availability;
+        internal ItemId Item;
+        internal int Amount;
+        internal RecipeInfo Consumer;
     }
 
     /// <summary>
-    /// When no undiscovered recipe can currently be cooked, look for missing
-    /// intermediate ingredients that can be prepared with known recipes. Only
-    /// undiscovered recipes whose entire missing set is craftable this way are
-    /// considered.
+    /// When no undiscovered recipe can currently be cooked, recursively plan
+    /// missing intermediate ingredients through known recipes. Leaf ingredients
+    /// that are already available are collected for the purple prep outlines.
     /// </summary>
     private static void BuildPrepHints(
         RecipeCatalog catalog,
@@ -643,7 +642,37 @@ internal static class RecipeEvaluator
 
         foreach (RecipeInfo main in catalog.Undiscovered)
         {
-            List<PrepNeed> needs = new List<PrepNeed>();
+            bool hasMissing = false;
+            bool canAttempt = true;
+            foreach (IngredientDefinition requirement in main.Required)
+            {
+                totals.TryGetValue(requirement.item, out int owned);
+                if (owned >= requirement.quantity)
+                {
+                    continue;
+                }
+
+                hasMissing = true;
+                if (!catalog.KnownByProduct.ContainsKey(requirement.item))
+                {
+                    canAttempt = false;
+                    break;
+                }
+            }
+
+            if (!hasMissing || !canAttempt)
+            {
+                continue;
+            }
+
+            // Reserve the main recipe's owned ingredients so prep planning
+            // cannot spend items that the main recipe itself needs.
+            Dictionary<ItemId, int> available =
+                new Dictionary<ItemId, int>(totals);
+            Reserve(available, main.Required);
+
+            List<PrepLeaf> leaves = new List<PrepLeaf>();
+            HashSet<RecipeInfo> path = new HashSet<RecipeInfo>();
             bool eligible = true;
             foreach (IngredientDefinition requirement in main.Required)
             {
@@ -654,55 +683,46 @@ internal static class RecipeEvaluator
                     continue;
                 }
 
-                if (!TryFindPrepRecipe(
-                        catalog, result, requirement.item,
-                        out RecipeInfo subRecipe,
-                        out RecipeAvailability subAvailability))
+                if (!TryPlanMissing(
+                        catalog, requirement.item, missing, available, path,
+                        leaves, null, 0))
                 {
                     eligible = false;
                     break;
                 }
-
-                needs.Add(new PrepNeed
-                {
-                    Recipe = subRecipe,
-                    Missing = missing,
-                    Availability = subAvailability
-                });
             }
 
-            if (!eligible || needs.Count == 0)
+            if (!eligible)
             {
                 continue;
             }
 
-            foreach (PrepNeed need in needs)
+            foreach (PrepLeaf leaf in leaves)
             {
-                int crafts = (need.Missing +
-                    need.Recipe.QuantityCreated - 1) /
-                    need.Recipe.QuantityCreated;
-                foreach (IngredientDefinition requirement in need.Recipe.Required)
+                int amount = Mathf.Max(0, leaf.Amount);
+                if (amount <= 0)
                 {
-                    ItemId itemId = requirement.item;
-                    int amount = Mathf.Max(1, requirement.quantity) * crafts;
-                    if (requirements.TryGetValue(itemId, out int current))
-                    {
-                        requirements[itemId] = current + amount;
-                    }
-                    else
-                    {
-                        requirements[itemId] = amount;
-                    }
+                    continue;
+                }
 
-                    if (!result.PrepRecipeByItem.TryGetValue(
-                            itemId, out RecipeInfo currentPrep) ||
-                        IsBetter(need.Availability, need.Recipe,
-                            result.PrepAvailability[currentPrep], currentPrep))
+                if (requirements.TryGetValue(leaf.Item, out int current))
+                {
+                    requirements[leaf.Item] = current + amount;
+                }
+                else
+                {
+                    requirements[leaf.Item] = amount;
+                }
+
+                if (leaf.Consumer != null)
+                {
+                    if (!result.PrepRecipeByItem.ContainsKey(leaf.Item))
                     {
-                        result.PrepRecipeByItem[itemId] = need.Recipe;
+                        result.PrepRecipeByItem[leaf.Item] = leaf.Consumer;
                     }
-                    result.PrepAvailability[need.Recipe] = need.Availability;
-                    result.PrepRecipes.Add(need.Recipe);
+                    result.PrepAvailability[leaf.Consumer] =
+                        GetAvailability(result, leaf.Consumer);
+                    result.PrepRecipes.Add(leaf.Consumer);
                 }
             }
         }
@@ -719,40 +739,151 @@ internal static class RecipeEvaluator
         }
     }
 
-    private static bool TryFindPrepRecipe(
-        RecipeCatalog catalog,
-        DiscoveryResult result,
-        ItemId productId,
-        out RecipeInfo recipe,
-        out RecipeAvailability availability)
+    private static void Reserve(
+        Dictionary<ItemId, int> available,
+        List<IngredientDefinition> required)
     {
-        recipe = null;
-        availability = null;
-        if (!catalog.KnownByProduct.TryGetValue(
-                productId, out List<RecipeInfo> options) ||
-            options == null)
+        foreach (IngredientDefinition requirement in required)
         {
-            return false;
-        }
-
-        foreach (RecipeInfo option in options)
-        {
-            RecipeAvailability optionAvailability = GetAvailability(result, option);
-            if (optionAvailability == null ||
-                optionAvailability.MissingCompletelyUnits > 0)
+            if (!available.TryGetValue(
+                    requirement.item, out int owned) || owned <= 0)
             {
                 continue;
             }
 
-            if (recipe == null ||
-                IsBetter(optionAvailability, option, availability, recipe))
+            int needed = Mathf.Max(1, requirement.quantity);
+            available[requirement.item] = Mathf.Max(0, owned - needed);
+        }
+    }
+
+    private static bool TryPlanMissing(
+        RecipeCatalog catalog,
+        ItemId item,
+        int needed,
+        Dictionary<ItemId, int> available,
+        HashSet<RecipeInfo> path,
+        List<PrepLeaf> leaves,
+        RecipeInfo consumer,
+        int depth)
+    {
+        if (needed <= 0)
+        {
+            return true;
+        }
+        if (depth > 16)
+        {
+            return false;
+        }
+
+        Dictionary<ItemId, int> baseAvailable =
+            new Dictionary<ItemId, int>(available);
+        List<PrepLeaf> baseLeaves = new List<PrepLeaf>(leaves);
+
+        int owned = baseAvailable.TryGetValue(item, out int have) ? have : 0;
+        int use = Math.Min(owned, needed);
+        if (use > 0)
+        {
+            baseAvailable[item] = owned - use;
+            baseLeaves.Add(new PrepLeaf
             {
-                recipe = option;
-                availability = optionAvailability;
+                Item = item,
+                Amount = use,
+                Consumer = consumer
+            });
+        }
+
+        int missing = needed - use;
+        if (missing <= 0)
+        {
+            Commit(available, baseAvailable);
+            Commit(leaves, baseLeaves);
+            return true;
+        }
+
+        if (!catalog.KnownByProduct.TryGetValue(
+                item, out List<RecipeInfo> options) ||
+            options == null || options.Count == 0)
+        {
+            return false;
+        }
+
+        List<RecipeInfo> ordered = new List<RecipeInfo>(options);
+        ordered.Sort((a, b) =>
+        {
+            int quantity = b.QuantityCreated.CompareTo(a.QuantityCreated);
+            return quantity != 0
+                ? quantity
+                : a.Required.Count.CompareTo(b.Required.Count);
+        });
+
+        foreach (RecipeInfo option in ordered)
+        {
+            if (option == null || path.Contains(option))
+            {
+                continue;
+            }
+
+            int crafts = (missing + option.QuantityCreated - 1) /
+                option.QuantityCreated;
+            Dictionary<ItemId, int> trialAvailable =
+                new Dictionary<ItemId, int>(baseAvailable);
+            List<PrepLeaf> trialLeaves = new List<PrepLeaf>(baseLeaves);
+            HashSet<RecipeInfo> trialPath = new HashSet<RecipeInfo>(path);
+            trialPath.Add(option);
+
+            if (PlanRecipe(
+                    catalog, option, crafts, trialAvailable, trialPath,
+                    trialLeaves, depth + 1))
+            {
+                Commit(available, trialAvailable);
+                Commit(leaves, trialLeaves);
+                return true;
             }
         }
 
-        return recipe != null;
+        return false;
+    }
+
+    private static bool PlanRecipe(
+        RecipeCatalog catalog,
+        RecipeInfo recipe,
+        int crafts,
+        Dictionary<ItemId, int> available,
+        HashSet<RecipeInfo> path,
+        List<PrepLeaf> leaves,
+        int depth)
+    {
+        foreach (IngredientDefinition requirement in recipe.Required)
+        {
+            int needed = Mathf.Max(1, requirement.quantity) * crafts;
+            if (!TryPlanMissing(
+                    catalog, requirement.item, needed, available, path,
+                    leaves, recipe, depth))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static void Commit(
+        Dictionary<ItemId, int> target,
+        Dictionary<ItemId, int> source)
+    {
+        target.Clear();
+        foreach (KeyValuePair<ItemId, int> pair in source)
+        {
+            target[pair.Key] = pair.Value;
+        }
+    }
+
+    private static void Commit(
+        List<PrepLeaf> target,
+        List<PrepLeaf> source)
+    {
+        target.Clear();
+        target.AddRange(source);
     }
 
     private static Dictionary<ItemId, int> BuildTotals(List<ItemSource> sources)

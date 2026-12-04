@@ -62,8 +62,9 @@ where the missing ingredients are stored.
   takes priority over known recipes, even when ingredients are still missing.
 - When no undiscovered recipe can currently be completed, ingredients that can
   prepare missing intermediate ingredients for an unknown recipe get purple
-  outlines. This only considers unknown recipes whose entire missing set is
-  craftable with known recipes from the current context. Hovering one shows an
+  outlines. This recursively follows known intermediate recipes as deeply as
+  needed and only considers unknown recipes whose entire missing set is
+  craftable from the current context. Hovering one shows an
   `INGREDIENT PREP - KNOWN RECIPE` guide.
 - Scroll over a cooking guide to cycle through other recipes for the hovered
   item. Middle-click cycles `Undiscovered` -> `Known - makeable` ->
@@ -129,8 +130,9 @@ copy, or `-GameDir`/`SULFUR_DIR` for a non-default install.
 
 - The cooking guide uses the game's English item names and is not independently
   localized.
-- Ingredient-prep outlines look one crafting step ahead and require the
-  intermediate recipe to be known and craftable from the current context.
+- Ingredient-prep outlines recurse through known intermediate recipes as deep
+  as needed, up to a 16-step safety limit, and require every dependency path to
+  be craftable from the current context.
 - Only player storage grids are treated as containers. Generic world loot
   chests do not open a storage grid and are not recipe sources.
 - Closed base stashes contribute ingredients and their combined `in base N`
